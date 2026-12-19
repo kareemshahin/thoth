@@ -183,15 +183,15 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | PR | Title | Status | Link |
 |---|---|---|---|
 | 0.1 | Durable plan, README, .gitignore | ✅ | [#1](https://github.com/kareemshahin/thoth/pull/1) |
-| 1.1 | Project skeleton | 🟡 | (this PR) |
-| 1.2 | Model gateway (LiteLLM + Ollama) | ⬜ | |
+| 1.1 | Project skeleton | ✅ | [#2](https://github.com/kareemshahin/thoth/pull/2) |
+| 1.2 | Model gateway (LiteLLM + Ollama) | 🟡 | (this PR) |
 | 1.3 | OpenAI-compatible chat endpoint | ⬜ | |
 | 1.4 | Streaming, in depth | ⬜ | |
 | 1.5 | Open WebUI | ⬜ | |
 | 2.x–7.x | See phases above | ⬜ | |
 
 **Current focus:** Phase 1 (core chat service).
-**Next up:** PR 1.2 (model gateway: LiteLLM + Ollama in Compose).
+**Next up:** PR 1.3 (OpenAI-compatible chat endpoint in thoth, forwarding to the gateway).
 
 ## Decision log
 
@@ -204,6 +204,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 3 | 2026-12-19 | Observability and evals (Phase 4) come before agents (Phase 5) | Evals at the end | Measure whether the agent actually improves on plain RAG |
 | 4 | 2026-12-19 | Ollama runs natively on the host; containers reach it at `host.docker.internal:11434` | Ollama in Docker | Works on any OS and keeps GPU acceleration where Docker has none |
 | 5 | 2026-12-19 | uv for packaging (`src/` layout, committed `uv.lock`), FastAPI app factory run with `uvicorn --factory`, settings from `THOTH_*` env vars | Poetry; pip-tools; a module-level `app` | One fast tool for Python, venv, deps, and lockfile; the factory lets tests build an app with their own settings and keeps import free of side effects |
+| 6 | 2026-12-19 | LiteLLM runs as a separate **proxy** container; thoth will call it with the plain `openai` client and only knows aliases (`chat-default`, `embed-default`) | The `litellm` Python library inside thoth | Model routing, retries, keys, and tracing callbacks live in one place that any service (thoth, evals, ingestion) can share; the proxy's image and dependency tree stay out of thoth. Costs one extra hop (local, negligible next to inference) and one container |
+| 7 | 2026-12-19 | Initial models: `qwen3:8b` for chat and tool calling, `nomic-embed-text` for embeddings | `llama3.1:8b`, `qwen3.5:9b`; `bge-m3` | Solid native tool calling at a size that runs on ordinary laptops; nomic is small and fast. Swapping is a one-line change in `litellm/config.yaml` |
 
 ## Open questions
 
@@ -216,4 +218,5 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 
 - Repo started with only a LICENSE and GitHub's Python `.gitignore`. PR 0.1 adds this plan, a README, and project-specific ignores.
 - PR 1.1 adds the runnable skeleton: `make install`, `make run`, `make test`, `make lint`, `make docker-build`. CI runs lint, tests, and a Docker smoke test (build the image, hit `/healthz`).
+- PR 1.2 adds `compose.yaml` (LiteLLM gateway + thoth) and `litellm/config.yaml`. `make models` pulls models into the host's Ollama, `make up` starts the stack, and `make gateway-check` sends a real chat and embedding request through the gateway. CI boots the real LiteLLM image and checks the aliases and auth. Thoth doesn't call the gateway yet; that's PR 1.3.
 - Commit messages and PR descriptions carry no session or thread links. CI fails a PR whose commits contain one.

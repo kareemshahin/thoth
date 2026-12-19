@@ -40,3 +40,18 @@ jobs:
           docker run -d --name thoth -p 8000:8000 thoth:dev
           for i in $(seq 1 20); do curl -fsS localhost:8000/healthz && exit 0; sleep 1; done
           docker logs thoth; exit 1
+
+  gateway:
+    # Boots the real LiteLLM image with our config: proves the config loads, the aliases
+    # are exposed, and auth is on. No Ollama in CI, so no completions here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --wait litellm
+      - run: |
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4000/v1/models)" = 401
+          models=$(curl -fsS localhost:4000/v1/models -H "Authorization: Bearer sk-thoth-dev" | jq -r '.data[].id' | sort | xargs)
+          echo "models: $models"
+          test "$models" = "chat-default embed-default"
+      - if: failure()
+        run: docker compose logs litellm
