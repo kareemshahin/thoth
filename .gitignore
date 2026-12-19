@@ -221,3 +221,27 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- thoth project-specific ---
+# Local env files (keep the committed template)
+.env.*
+!.env.example
+
+# Local data volumes and caches created by Docker Compose / tooling
+data/
+.data/
+*.sqlite
+*.db
+
+# Eval outputs and local reports
+eval_results/
+reports/
+
+# Kubernetes / Helm local artifacts
+*.kubeconfig
+charts/**/charts/*.tgz
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store
