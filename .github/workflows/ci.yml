@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: make lint
+      - run: make test
+      - name: No session links in commit messages or the PR description
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='claude\.ai/code/session|^claude-session:'
+          if { git log --format=%B "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"; \
+               printf '%s\n' "$PR_BODY"; } | grep -iE "$pattern"; then
+            echo "::error::Remove session links and Claude-Session trailers from commits and the PR description."
+            exit 1
+          fi
+
+  docker:
+    # End-to-end smoke test: build the real image, run it, and hit /healthz.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: make docker-build
+      - run: |
+          docker run -d --name thoth -p 8000:8000 thoth:dev
+          for i in $(seq 1 20); do curl -fsS localhost:8000/healthz && exit 0; sleep 1; done
+          docker logs thoth; exit 1

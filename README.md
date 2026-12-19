@@ -8,7 +8,21 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 ## Status
 
-🚧 **Early days, nothing runnable yet.** The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is a FastAPI skeleton with a health check. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+
+## Quickstart
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, optionally, Docker.
+
+```bash
+make install   # create .venv and install pinned deps from uv.lock
+make run       # API with auto-reload on http://localhost:8000
+curl localhost:8000/healthz
+```
+
+Other targets: `make test`, `make lint`, `make fmt`, `make docker-build`, `make docker-run`. Run `make` to list them.
+
+Configuration comes from `THOTH_*` environment variables, or a local `.env` file. See [.env.example](.env.example).
 
 ## Planned stack
 
@@ -27,8 +41,8 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 ## Roadmap
 
-0. Plan ✅ (in review)
-1. Core chat service with streaming
+0. Plan ✅
+1. Core chat service with streaming 🟡 (in progress)
 2. Basic RAG with citations
 3. Multi-team profiles and tenant isolation
 4. Observability and eval baseline
