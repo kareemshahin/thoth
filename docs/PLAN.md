@@ -182,16 +182,16 @@ Each phase ends with something that works end to end. Each numbered item is one 
 
 | PR | Title | Status | Link |
 |---|---|---|---|
-| 0.1 | Durable plan, README, .gitignore | 🟡 | (this PR) |
-| 1.1 | Project skeleton | ⬜ | |
+| 0.1 | Durable plan, README, .gitignore | ✅ | [#1](https://github.com/kareemshahin/thoth/pull/1) |
+| 1.1 | Project skeleton | 🟡 | (this PR) |
 | 1.2 | Model gateway (LiteLLM + Ollama) | ⬜ | |
 | 1.3 | OpenAI-compatible chat endpoint | ⬜ | |
 | 1.4 | Streaming, in depth | ⬜ | |
 | 1.5 | Open WebUI | ⬜ | |
 | 2.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 0 → Phase 1.
-**Next up:** PR 1.1 (project skeleton).
+**Current focus:** Phase 1 (core chat service).
+**Next up:** PR 1.2 (model gateway: LiteLLM + Ollama in Compose).
 
 ## Decision log
 
@@ -203,6 +203,7 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 2 | 2026-12-19 | thoth exposes an OpenAI-compatible API; team profiles appear as models | Custom API plus a custom UI | Free UI (Open WebUI), and tenancy maps to model selection |
 | 3 | 2026-12-19 | Observability and evals (Phase 4) come before agents (Phase 5) | Evals at the end | Measure whether the agent actually improves on plain RAG |
 | 4 | 2026-12-19 | Ollama runs natively on the host; containers reach it at `host.docker.internal:11434` | Ollama in Docker | Works on any OS and keeps GPU acceleration where Docker has none |
+| 5 | 2026-12-19 | uv for packaging (`src/` layout, committed `uv.lock`), FastAPI app factory run with `uvicorn --factory`, settings from `THOTH_*` env vars | Poetry; pip-tools; a module-level `app` | One fast tool for Python, venv, deps, and lockfile; the factory lets tests build an app with their own settings and keeps import free of side effects |
 
 ## Open questions
 
@@ -214,3 +215,5 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 Notes for whoever (human or Claude) picks this up next. Keep them short and current.
 
 - Repo started with only a LICENSE and GitHub's Python `.gitignore`. PR 0.1 adds this plan, a README, and project-specific ignores.
+- PR 1.1 adds the runnable skeleton: `make install`, `make run`, `make test`, `make lint`, `make docker-build`. CI runs lint, tests, and a Docker smoke test (build the image, hit `/healthz`).
+- Commit messages and PR descriptions carry no session or thread links. CI fails a PR whose commits contain one.
