@@ -24,6 +24,19 @@ Other targets: `make test`, `make lint`, `make fmt`, `make docker-build`, `make 
 
 Configuration comes from `THOTH_*` environment variables, or a local `.env` file. See [.env.example](.env.example).
 
+### Model gateway
+
+thoth reaches models through a [LiteLLM Proxy](https://docs.litellm.ai/docs/simple_proxy) container, which forwards to [Ollama](https://ollama.com/) running on your host. You need Ollama installed and running, plus Docker.
+
+```bash
+make models          # pull the chat and embedding models into Ollama
+make up              # start LiteLLM (:4000) and thoth (:8000) with Docker Compose
+make gateway-check   # one chat and one embedding request through the gateway
+make down
+```
+
+Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
+
 ## Planned stack
 
 | Layer | Tool |
