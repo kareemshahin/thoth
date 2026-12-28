@@ -1,0 +1,28 @@
+# Ollama runs natively on the host (see docs/PLAN.md, decision 4). Containers reach it
+# at host.docker.internal; extra_hosts makes that name work on Linux too.
+
+services:
+  litellm:
+    image: ghcr.io/berriai/litellm:v1.114.2
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    environment:
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-thoth-dev}
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://host.docker.internal:11434}
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  thoth:
+    build: .
+    environment:
+      THOTH_ENVIRONMENT: compose
+    ports:
+      - "8000:8000"

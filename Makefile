@@ -1,7 +1,12 @@
 .DEFAULT_GOAL := help
 IMAGE ?= thoth:dev
+# Ollama models behind the gateway aliases. Keep in sync with litellm/config.yaml.
+CHAT_MODEL ?= qwen3:8b
+EMBED_MODEL ?= nomic-embed-text
+GATEWAY ?= http://localhost:4000
+LITELLM_MASTER_KEY ?= sk-thoth-dev
 
-.PHONY: help install run lint fmt test docker-build docker-run
+.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -28,3 +33,26 @@ docker-build: ## Build the container image
 
 docker-run: docker-build ## Run the container on :8000
 	docker run --rm -p 8000:8000 --env-file .env.example $(IMAGE)
+
+models: ## Pull the Ollama models (Ollama runs on the host)
+	ollama pull $(CHAT_MODEL)
+	ollama pull $(EMBED_MODEL)
+
+up: ## Start the stack (LiteLLM gateway + thoth) in the background
+	docker compose up -d --build --wait
+
+down: ## Stop the stack
+	docker compose down
+
+logs: ## Follow logs from the stack
+	docker compose logs -f
+
+gateway-check: ## Send one chat and one embedding request through the gateway
+	curl -fsS $(GATEWAY)/v1/chat/completions -H "Authorization: Bearer $(LITELLM_MASTER_KEY)" \
+	  -H "Content-Type: application/json" \
+	  -d '{"model": "chat-default", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
+	@echo
+	curl -fsS $(GATEWAY)/v1/embeddings -H "Authorization: Bearer $(LITELLM_MASTER_KEY)" \
+	  -H "Content-Type: application/json" \
+	  -d '{"model": "embed-default", "input": "hello"}' | head -c 200
+	@echo

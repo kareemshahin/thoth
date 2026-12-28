@@ -1,0 +1,30 @@
+# LiteLLM Proxy config. thoth only ever asks for the aliases below (model_name);
+# which backend model serves each alias is decided here, not in thoth's code.
+# Reference: https://docs.litellm.ai/docs/proxy/configs
+
+model_list:
+  - model_name: chat-default
+    litellm_params:
+      # ollama_chat/ uses Ollama's /api/chat (native tool calling). ollama/ is the older /api/generate path.
+      model: ollama_chat/qwen3:8b
+      api_base: os.environ/OLLAMA_API_BASE
+      keep_alive: 10m # keep the model loaded between requests
+    model_info:
+      supports_function_calling: true
+
+  - model_name: embed-default
+    litellm_params:
+      model: ollama/nomic-embed-text
+      api_base: os.environ/OLLAMA_API_BASE
+    model_info:
+      mode: embedding
+
+router_settings:
+  num_retries: 2
+  timeout: 300 # seconds; local models can be slow on a cold load
+
+litellm_settings:
+  drop_params: true # silently drop OpenAI params a backend doesn't support
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
