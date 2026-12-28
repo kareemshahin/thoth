@@ -217,6 +217,6 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 Notes for whoever (human or Claude) picks this up next. Keep them short and current.
 
 - Repo started with only a LICENSE and GitHub's Python `.gitignore`. PR 0.1 adds this plan, a README, and project-specific ignores.
-- PR 1.1 adds the runnable skeleton: `make install`, `make run`, `make test`, `make lint`, `make docker-build`. CI runs lint, tests, and a Docker smoke test (build the image, hit `/healthz`).
-- PR 1.2 adds `compose.yaml` (LiteLLM gateway + thoth) and `litellm/config.yaml`. `make models` pulls models into the host's Ollama, `make up` starts the stack, and `make gateway-check` sends a real chat and embedding request through the gateway. CI boots the real LiteLLM image and checks the aliases and auth. Thoth doesn't call the gateway yet; that's PR 1.3.
-- Commit messages and PR descriptions carry no session or thread links. CI fails a PR whose commits contain one.
+- PR 1.1 adds the runnable skeleton: `make install`, `make run`, `make test`, `make lint`, `make docker-build`. CI runs only the lockfile check, lint, and tests; check the Docker image and the Compose stack locally. Broader CI checks are deferred.
+- PR 1.2 adds `compose.yaml` (LiteLLM gateway + thoth) and `litellm/config.yaml`. `make models` pulls models into the host's Ollama, `make up` starts the stack, and `make gateway-check` sends a real chat and embedding request through the gateway. Thoth doesn't call the gateway yet; that's PR 1.3.
+- Commit messages and PR descriptions carry no session or thread links.
