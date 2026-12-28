@@ -7,13 +7,14 @@ license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168",
+    "httpx2>=2.18",
+    "openai>=3.76",
     "pydantic-settings>=2.16",
     "uvicorn[standard]>=0.58",
 ]
 
 [dependency-groups]
 dev = [
-    "httpx2>=2.18",
     "pytest>=9.2",
     "ruff>=0.17",
 ]
