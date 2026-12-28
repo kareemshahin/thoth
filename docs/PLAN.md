@@ -185,13 +185,13 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 0.1 | Durable plan, README, .gitignore | ✅ | [#1](https://github.com/kareemshahin/thoth/pull/1) |
 | 1.1 | Project skeleton | ✅ | [#2](https://github.com/kareemshahin/thoth/pull/2) |
 | 1.2 | Model gateway (LiteLLM + Ollama) | ✅ | [#3](https://github.com/kareemshahin/thoth/pull/3) |
-| 1.3 | OpenAI-compatible chat endpoint | 🟡 | (this PR) |
-| 1.4 | Streaming, in depth | ⬜ | |
+| 1.3 | OpenAI-compatible chat endpoint | ✅ | [#4](https://github.com/kareemshahin/thoth/pull/4) |
+| 1.4 | Streaming, in depth | 🟡 | (this PR) |
 | 1.5 | Open WebUI | ⬜ | |
 | 2.x–7.x | See phases above | ⬜ | |
 
 **Current focus:** Phase 1 (core chat service).
-**Next up:** PR 1.4 (streaming, in depth).
+**Next up:** PR 1.5 (Open WebUI).
 
 ## Decision log
 
@@ -208,6 +208,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 7 | 2026-12-19 | Initial models: `qwen3:8b` for chat and tool calling, `nomic-embed-text` for embeddings | `llama3.1:8b`, `qwen3.5:9b`; `bge-m3` | Solid native tool calling at a size that runs on ordinary laptops; nomic is small and fast. Swapping is a one-line change in `litellm/config.yaml` |
 | 8 | 2026-12-28 | thoth exposes its own model name (`thoth`) and validates only the request fields it reads. A short list of standard options is forwarded; other fields are ignored | Exposing gateway aliases; modelling the full OpenAI request schema; forwarding everything | Clients don't depend on gateway names, and Phase 3 can swap in one model per team. LiteLLM reads its own controls (`fallbacks`, `num_retries`) from the request body, so forwarding everything would hand callers those controls under thoth's key |
 | 9 | 2026-12-28 | No gateway retries or cooldowns while there is one local backend | LiteLLM's retries (2) and default cooldown | A retry repeats slow work the caller may have given up on, and a cooldown fails everyone's requests after one error. Revisit with a second backend |
+| 10 | 2026-12-28 | Stream with Starlette's plain `StreamingResponse` | `sse-starlette`; FastAPI's own `fastapi.sse` | The format is a few lines, and we need control over closing the gateway stream and over errors before the first chunk. Revisit for keep-alive pings when a proxy sits in front (Phase 7) |
+| 11 | 2026-12-28 | Thinking is off by default (`reasoning_effort: none` on `chat-default`) | qwen3's default (on) | Clearly faster in testing, and a streamed answer would otherwise start with a long pause. Requests can turn it on. Revisit for agents (Phase 5) |
 
 ## Open questions
 
@@ -221,5 +223,6 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - Repo started with only a LICENSE and GitHub's Python `.gitignore`. PR 0.1 adds this plan, a README, and project-specific ignores.
 - PR 1.1 adds the runnable skeleton: `make install`, `make run`, `make test`, `make lint`, `make docker-build`. CI runs only the lockfile check, lint, and tests; check the Docker image and the Compose stack locally. Broader CI checks are deferred.
 - PR 1.2 adds `compose.yaml` (LiteLLM gateway + thoth) and `litellm/config.yaml`. `make models` pulls models into the host's Ollama, `make up` starts the stack, and `make gateway-check` sends a real chat and embedding request through the gateway.
-- PR 1.3 adds `/v1/models` and non-streaming `/v1/chat/completions` (`src/thoth/chat.py`), with OpenAI-shaped errors (`src/thoth/errors.py`). `stream: true` returns a 400 until PR 1.4. Tests fake only the gateway's HTTP responses. There's no authentication on thoth yet, so Compose binds its ports to `127.0.0.1`.
+- PR 1.3 adds `/v1/models` and non-streaming `/v1/chat/completions` (`src/thoth/chat.py`), with OpenAI-shaped errors (`src/thoth/errors.py`). Tests fake only the gateway's HTTP responses. There's no authentication on thoth yet, so Compose binds its ports to `127.0.0.1`.
+- PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - Commit messages and PR descriptions carry no session or thread links.

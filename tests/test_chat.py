@@ -80,7 +80,6 @@ def test_listed_model_is_the_one_chat_accepts():
     ("body", "status", "param"),
     [
         (HELLO | {"model": "chat-default"}, 404, "model"),
-        (HELLO | {"stream": True}, 400, "stream"),
         (HELLO | {"messages": []}, 400, "messages"),
         ({"model": "thoth"}, 400, "messages"),
     ],
