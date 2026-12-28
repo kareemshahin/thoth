@@ -20,8 +20,11 @@ model_list:
       mode: embedding
 
 router_settings:
-  num_retries: 2
-  timeout: 300 # seconds; local models can be slow on a cold load
+  # With one local backend, a retry just repeats slow work the caller may have given up on, and a
+  # cooldown blocks everyone after one failure. Revisit both when there's a second backend.
+  num_retries: 0
+  disable_cooldowns: true
+  timeout: 300 # seconds; local models can be slow on a cold load. Keep below THOTH_GATEWAY_TIMEOUT
 
 litellm_settings:
   drop_params: true # silently drop OpenAI params a backend doesn't support

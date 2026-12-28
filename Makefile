@@ -31,8 +31,8 @@ test: ## Run tests
 docker-build: ## Build the container image
 	docker build -t $(IMAGE) .
 
-docker-run: docker-build ## Run the container on :8000
-	docker run --rm -p 8000:8000 --env-file .env.example $(IMAGE)
+docker-run: ## Run thoth's container on :8000 in the foreground, with the gateway behind it
+	docker compose run --rm --build --service-ports thoth
 
 models: ## Pull the Ollama models (Ollama runs on the host)
 	ollama pull $(CHAT_MODEL)

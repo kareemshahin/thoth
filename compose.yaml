@@ -13,7 +13,7 @@ services:
     extra_hosts:
       - host.docker.internal:host-gateway
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
       interval: 5s
@@ -26,11 +26,15 @@ services:
       THOTH_ENVIRONMENT: compose
       THOTH_GATEWAY_URL: http://litellm:4000/v1
       THOTH_GATEWAY_API_KEY: ${LITELLM_MASTER_KEY:-sk-thoth-dev}
+      # No value: passed through from the shell or .env when set there.
+      THOTH_GATEWAY_TIMEOUT:
+      THOTH_CHAT_MODEL:
+      THOTH_LOG_LEVEL:
     depends_on:
       litellm:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000" # no authentication yet, so local only
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
       interval: 5s

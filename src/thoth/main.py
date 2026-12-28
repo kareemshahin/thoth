@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
@@ -19,11 +20,14 @@ def create_app(
     Tests pass their own Settings, and an http_client that fakes the gateway.
     """
     settings = settings or Settings()
+    logging.basicConfig()
+    logging.getLogger("thoth").setLevel(settings.log_level.upper())
+
     gateway = AsyncOpenAI(
         base_url=settings.gateway_url,
         api_key=settings.gateway_api_key.get_secret_value(),
         timeout=settings.gateway_timeout,
-        max_retries=0,  # the gateway already retries
+        max_retries=0,  # retry policy belongs to the gateway
         http_client=http_client,
     )
 

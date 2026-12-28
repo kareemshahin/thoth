@@ -47,7 +47,9 @@ curl localhost:8000/v1/chat/completions -H "Content-Type: application/json" \
   -d '{"model": "thoth", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
 ```
 
-The reply arrives all at once, so the first request can sit silent for a while as the model loads. Streaming comes next. There's no authentication yet, so don't expose port 8000 beyond your machine.
+The reply arrives all at once, so the first request can sit silent for a while as the model loads. Streaming comes next. There's no authentication yet, so Compose only opens the ports to your own machine.
+
+Standard options such as `temperature`, `tools`, and `reasoning_effort` are passed on to the model. The full list is `FORWARDED` in [src/thoth/chat.py](src/thoth/chat.py). Other fields are ignored, and `THOTH_LOG_LEVEL=debug` logs their names.
 
 ## Planned stack
 
