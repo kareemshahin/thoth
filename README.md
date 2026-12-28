@@ -8,7 +8,7 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 ## Status
 
-🚧 **Early days.** Right now thoth is a FastAPI skeleton with a health check. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is an OpenAI-compatible chat API in front of a local model, without streaming or RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Quickstart
 
@@ -36,6 +36,18 @@ make down
 ```
 
 Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
+
+### Chat
+
+thoth speaks the OpenAI Chat Completions protocol, so any OpenAI client works with it. With the stack up:
+
+```bash
+curl localhost:8000/v1/models
+curl localhost:8000/v1/chat/completions -H "Content-Type: application/json" \
+  -d '{"model": "thoth", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
+```
+
+The reply arrives all at once, so the first request can sit silent for a while as the model loads. Streaming comes next. There's no authentication yet, so don't expose port 8000 beyond your machine.
 
 ## Planned stack
 

@@ -24,5 +24,15 @@ services:
     build: .
     environment:
       THOTH_ENVIRONMENT: compose
+      THOTH_GATEWAY_URL: http://litellm:4000/v1
+      THOTH_GATEWAY_API_KEY: ${LITELLM_MASTER_KEY:-sk-thoth-dev}
+    depends_on:
+      litellm:
+        condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
