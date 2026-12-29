@@ -40,3 +40,34 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.14.3-slim
+    environment:
+      OPENAI_API_BASE_URL: http://thoth:8000/v1
+      OPENAI_API_KEY: unused # thoth has no authentication yet
+      ENABLE_OLLAMA_API: "false" # models come from thoth, never straight from Ollama
+      # Settings come from this file, not from ones saved in the UI.
+      ENABLE_PERSISTENT_CONFIG: "false"
+      # No login: it's one person on one machine. That makes every page in the browser a possible
+      # visitor, so only accept requests from the UI itself.
+      WEBUI_AUTH: "false"
+      CORS_ALLOW_ORIGIN: http://localhost:3000;http://127.0.0.1:3000
+      OFFLINE_MODE: "true" # no update checks or model downloads
+      # Extra model calls after each reply. Titles stay on: they run once per chat.
+      ENABLE_TAGS_GENERATION: "false"
+      ENABLE_FOLLOW_UP_GENERATION: "false"
+      # Don't offer the model Open WebUI's own tools. thoth brings its own in Phase 5.
+      DEFAULT_MODEL_METADATA: '{"capabilities": {"builtin_tools": false}}'
+    volumes:
+      - open-webui:/app/backend/data # chats
+    depends_on:
+      thoth:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:8080" # no login, so local only
+    healthcheck:
+      interval: 5s # the image brings its own check, but runs it every 30s
+
+volumes:
+  open-webui:

@@ -8,7 +8,7 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 ## Status
 
-🚧 **Early days.** Right now thoth is an OpenAI-compatible chat API in front of a local model, with streaming but no RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It has no RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Quickstart
 
@@ -30,7 +30,7 @@ thoth reaches models through a [LiteLLM Proxy](https://docs.litellm.ai/docs/simp
 
 ```bash
 make models          # pull the chat and embedding models into Ollama
-make up              # start LiteLLM (:4000) and thoth (:8000) with Docker Compose
+make up              # start LiteLLM (:4000), thoth (:8000), and Open WebUI (:3000) with Docker Compose
 make gateway-check   # one chat and one embedding request through the gateway
 make down
 ```
@@ -38,6 +38,10 @@ make down
 Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
 
 ### Chat
+
+With the stack up, open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
+
+### API
 
 thoth speaks the OpenAI Chat Completions protocol, so any OpenAI client works with it. With the stack up:
 
