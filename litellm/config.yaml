@@ -9,6 +9,7 @@ model_list:
       model: ollama_chat/qwen3:8b
       api_base: os.environ/OLLAMA_API_BASE
       keep_alive: 10m # keep the model loaded between requests
+      reasoning_effort: none # skip qwen3's thinking, for faster replies; requests can override it
     model_info:
       supports_function_calling: true
 
@@ -30,4 +31,7 @@ litellm_settings:
   drop_params: true # silently drop OpenAI params a backend doesn't support
 
 general_settings:
+  # Without this, LiteLLM lets Ollama finish a reply even if the caller hangs up before it starts.
+  # CI fakes the gateway, so nothing there would notice this going missing.
+  cancel_on_disconnect: true
   master_key: os.environ/LITELLM_MASTER_KEY

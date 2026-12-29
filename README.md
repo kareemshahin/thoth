@@ -8,7 +8,7 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 ## Status
 
-🚧 **Early days.** Right now thoth is an OpenAI-compatible chat API in front of a local model, without streaming or RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is an OpenAI-compatible chat API in front of a local model, with streaming but no RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Quickstart
 
@@ -43,11 +43,13 @@ thoth speaks the OpenAI Chat Completions protocol, so any OpenAI client works wi
 
 ```bash
 curl localhost:8000/v1/models
-curl localhost:8000/v1/chat/completions -H "Content-Type: application/json" \
-  -d '{"model": "thoth", "messages": [{"role": "user", "content": "Say hello in five words."}]}'
+curl -N localhost:8000/v1/chat/completions -H "Content-Type: application/json" \
+  -d '{"model": "thoth", "stream": true, "messages": [{"role": "user", "content": "Say hello in five words."}]}'
 ```
 
-The reply arrives all at once, so the first request can sit silent for a while as the model loads. Streaming comes next. There's no authentication yet, so Compose only opens the ports to your own machine.
+The reply streams in as it's generated. Leave out `stream` to get it all at once. The first request can pause while the model loads. If you hang up, the model stops generating. `make logs` shows the time to first chunk, total time, and tokens per second for each reply.
+
+The model's thinking is off by default to keep replies fast. Add `"reasoning_effort": "medium"` to a request to turn it on. There's no authentication yet, so Compose only opens the ports to your own machine.
 
 Standard options such as `temperature`, `tools`, and `reasoning_effort` are passed on to the model. The full list is `FORWARDED` in [src/thoth/chat.py](src/thoth/chat.py). Other fields are ignored, and `THOTH_LOG_LEVEL=debug` logs their names.
 
