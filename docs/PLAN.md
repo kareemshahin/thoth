@@ -20,6 +20,7 @@ This is also a **learning project**. The point is to understand the architecture
 - **Test what matters.** Strong functional, integration, and end-to-end tests that exercise real behavior (the API contract, streaming, retrieval, tenant isolation, agent flows) beat a pile of small unit tests. Add a unit test only for logic that's tricky on its own. Don't bloat the codebase with tests.
 - Keep personal details out of the repo, PRs, and commits. No names, and no specifics about anyone's machine or setup.
 - Streaming gets real depth (see [Streaming thread](#the-streaming-thread)). Building chat UIs does not.
+- **Streaming stays a thin layer at the edge.** RAG and agent code produce an answer without knowing how it's delivered, and every feature also works without streaming (see decision 12).
 
 ## Target architecture
 
@@ -210,6 +211,7 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 9 | 2026-12-28 | No gateway retries or cooldowns while there is one local backend | LiteLLM's retries (2) and default cooldown | A retry repeats slow work the caller may have given up on, and a cooldown fails everyone's requests after one error. Revisit with a second backend |
 | 10 | 2026-12-28 | Stream with Starlette's plain `StreamingResponse` | `sse-starlette`; FastAPI's own `fastapi.sse` | The format is a few lines, and we need control over closing the gateway stream and over errors before the first chunk. Revisit for keep-alive pings when a proxy sits in front (Phase 7) |
 | 11 | 2026-12-28 | Thinking is off by default (`reasoning_effort: none` on `chat-default`) | qwen3's default (on) | Clearly faster in testing, and a streamed answer would otherwise start with a long pause. Requests can turn it on. Revisit for agents (Phase 5) |
+| 12 | 2026-12-28 | Support streaming, but only as a thin layer at the API edge | No streaming; streaming built into the RAG and agent code | Open WebUI streams by default and local models are slow, so it's worth having. Clients like a Slack bot may not use it, so it must be easy to ignore or remove. How much live agent progress to stream is decided in Phase 5 |
 
 ## Open questions
 
