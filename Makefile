@@ -38,7 +38,7 @@ models: ## Pull the Ollama models (Ollama runs on the host)
 	ollama pull $(CHAT_MODEL)
 	ollama pull $(EMBED_MODEL)
 
-up: ## Start the stack (LiteLLM gateway + thoth) in the background
+up: ## Start the stack (LiteLLM gateway, thoth, and Open WebUI) in the background
 	docker compose up -d --build --wait
 
 down: ## Stop the stack

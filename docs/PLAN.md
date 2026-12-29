@@ -187,12 +187,12 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.1 | Project skeleton | ✅ | [#2](https://github.com/kareemshahin/thoth/pull/2) |
 | 1.2 | Model gateway (LiteLLM + Ollama) | ✅ | [#3](https://github.com/kareemshahin/thoth/pull/3) |
 | 1.3 | OpenAI-compatible chat endpoint | ✅ | [#4](https://github.com/kareemshahin/thoth/pull/4) |
-| 1.4 | Streaming, in depth | 🟡 | (this PR) |
-| 1.5 | Open WebUI | ⬜ | |
+| 1.4 | Streaming, in depth | ✅ | [#5](https://github.com/kareemshahin/thoth/pull/5) |
+| 1.5 | Open WebUI | 🟡 | (this PR) |
 | 2.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 1 (core chat service).
-**Next up:** PR 1.5 (Open WebUI).
+**Current focus:** Phase 1 (core chat service), which PR 1.5 completes.
+**Next up:** PR 2.1 (Postgres + pgvector), the start of Phase 2.
 
 ## Decision log
 
@@ -212,6 +212,7 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 10 | 2026-12-28 | Stream with Starlette's plain `StreamingResponse` | `sse-starlette`; FastAPI's own `fastapi.sse` | The format is a few lines, and we need control over closing the gateway stream and over errors before the first chunk. Revisit for keep-alive pings when a proxy sits in front (Phase 7) |
 | 11 | 2026-12-28 | Thinking is off by default (`reasoning_effort: none` on `chat-default`) | qwen3's default (on) | Clearly faster in testing, and a streamed answer would otherwise start with a long pause. Requests can turn it on. Revisit for agents (Phase 5) |
 | 12 | 2026-12-28 | Support streaming, but only as a thin layer at the API edge | No streaming; streaming built into the RAG and agent code | Open WebUI streams by default and local models are slow, so it's worth having. Clients like a Slack bot may not use it, so it must be easy to ignore or remove. How much live agent progress to stream is decided in Phase 5 |
+| 13 | 2026-12-28 | Open WebUI is only a chat window: no login, its built-in tools and most background model calls are off, and its settings come from `compose.yaml` | Its defaults; the full image instead of `-slim` | By default it sent 32 tool definitions (about 43 KB) with a one-line message, which is slow on a local model and competes with thoth's own tools in Phase 5. RAG and tools belong in thoth, so the bundled models in the full image aren't needed. Revisit login when team access matters (Phase 3) |
 
 ## Open questions
 
@@ -227,4 +228,5 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.2 adds `compose.yaml` (LiteLLM gateway + thoth) and `litellm/config.yaml`. `make models` pulls models into the host's Ollama, `make up` starts the stack, and `make gateway-check` sends a real chat and embedding request through the gateway.
 - PR 1.3 adds `/v1/models` and non-streaming `/v1/chat/completions` (`src/thoth/chat.py`), with OpenAI-shaped errors (`src/thoth/errors.py`). Tests fake only the gateway's HTTP responses. There's no authentication on thoth yet, so Compose binds its ports to `127.0.0.1`.
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
+- PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - Commit messages and PR descriptions carry no session or thread links.
