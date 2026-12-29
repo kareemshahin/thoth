@@ -43,12 +43,23 @@ async def cancel_on_disconnect[T](request: Request, call: Coroutine[Any, Any, T]
         await asyncio.gather(work, hangup, return_exceptions=True)
 
 
+async def next_chunk(stream: AsyncStream[ChatCompletionChunk]) -> ChatCompletionChunk | None:
+    """The next chunk, or None at the end. The client doesn't validate chunks, so check here."""
+    try:
+        chunk = await anext(stream)
+    except StopAsyncIteration:
+        return None
+    if not hasattr(chunk, "choices"):
+        raise ValueError("not a chat completion chunk")
+    return chunk
+
+
 async def first_chunk(stream: AsyncStream[ChatCompletionChunk]) -> ChatCompletionChunk:
     """Wait for the first chunk, so that earlier failures still get a real HTTP status."""
     try:
-        chunk = await anext(stream, None)
-        if not hasattr(chunk, "choices"):
-            raise ValueError("not a chat completion chunk")
+        chunk = await next_chunk(stream)
+        if chunk is None:
+            raise ValueError("the stream was empty")
         return chunk
     except BaseException:
         await stream.close()
@@ -74,20 +85,28 @@ class ChatStream(StreamingResponse):
         super().__init__(self.events(first), headers=headers)
         self.stream, self.model, self.include_usage = stream, model, include_usage
         self.started, self.first_at = started, time.perf_counter()
+        self.pieces = 0  # chunks of the reply itself, not counting the finish and usage chunks
         self.tokens: int | None = None
         self.outcome = "cancelled"  # unless events() gets to the end
 
     async def events(self, first: ChatCompletionChunk) -> AsyncIterator[str]:
         chunk: ChatCompletionChunk | None = first
+        finished = False
         try:
             while chunk is not None:
+                if any(getattr(choice, "finish_reason", None) for choice in chunk.choices or []):
+                    finished = True
+                elif chunk.choices:
+                    self.pieces += 1
                 if chunk.usage:
                     self.tokens = chunk.usage.completion_tokens
                 # The usage chunk has no choices. thoth always asks for it; the caller may not have.
                 if chunk.choices or self.include_usage:
                     chunk.model = self.model
                     yield f"data: {chunk.model_dump_json(exclude_unset=True)}\n\n"
-                chunk = await anext(self.stream, None)
+                chunk = await next_chunk(self.stream)
+            if not finished:
+                raise ValueError("the stream ended without a finish_reason")
         except (openai.APIError, ValueError) as exc:
             # The 200 has already gone out, so the error travels as an event. No [DONE] after it,
             # because that would mark the reply as complete.
@@ -103,11 +122,17 @@ class ChatStream(StreamingResponse):
         finally:
             # Closing the connection is what tells the gateway, and then Ollama, to stop.
             await self.stream.close()
-            log_timing(self.outcome, self.started, self.tokens, first_at=self.first_at)
+            # A reply that came in one piece was generated before first_at, so it has no speed.
+            speed = self.pieces > 1
+            log_timing(self.outcome, self.started, self.tokens, self.first_at, speed=speed)
 
 
 def log_timing(
-    outcome: str, started: float, tokens: int | None, first_at: float | None = None
+    outcome: str,
+    started: float,
+    tokens: int | None,
+    first_at: float | None = None,
+    speed: bool = True,
 ) -> None:
     """Log how long a reply took. Speed excludes the wait for the first chunk, if known."""
     now = time.perf_counter()
@@ -116,5 +141,6 @@ def log_timing(
         parts.append(f"first_chunk={first_at - started:.2f}s")
     if tokens is not None:
         parts.append(f"tokens={tokens}")
+    if tokens is not None and speed:
         parts.append(f"tokens_per_s={tokens / max(now - (first_at or started), 1e-6):.1f}")
     logger.info("chat %s: %s", outcome, " ".join(parts))

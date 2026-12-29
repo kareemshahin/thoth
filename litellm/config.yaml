@@ -31,4 +31,7 @@ litellm_settings:
   drop_params: true # silently drop OpenAI params a backend doesn't support
 
 general_settings:
+  # Without this, LiteLLM lets Ollama finish a reply even if the caller hangs up before it starts.
+  # CI fakes the gateway, so nothing there would notice this going missing.
+  cancel_on_disconnect: true
   master_key: os.environ/LITELLM_MASTER_KEY
