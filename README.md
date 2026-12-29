@@ -10,6 +10,40 @@ One engine serves many **team profiles**. Each profile (say, Platform Engineerin
 
 🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It has no RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    slack("Slack")
+
+    subgraph compose["Docker Compose"]
+        webui("<b>Open WebUI</b><br/>chat window")
+        thoth("<b>thoth</b><br/>chat API")
+        gateway("<b>LiteLLM</b><br/>model gateway")
+        ingest("<b>Ingestion</b><br/>LlamaIndex")
+        db[("<b>Team docs</b><br/>Postgres + pgvector")]
+        agent("<b>Agent and tools</b><br/>LangGraph + MCP")
+        traces("<b>Langfuse</b><br/>tracing")
+    end
+
+    ollama("<b>Ollama</b><br/>local models")
+
+    webui --> thoth --> gateway --> ollama
+    slack -.-> thoth
+    thoth -.-> agent
+    thoth -.-> traces
+    thoth -.-> db
+    ingest -.-> db
+
+    classDef built fill:#1f6feb,stroke:#1f6feb,color:#ffffff
+    classDef planned fill:#8c959f22,stroke:#8c959f,stroke-dasharray:5 4
+    class webui,thoth,gateway,ollama built
+    class slack,ingest,db,agent,traces planned
+    style compose fill:#8c959f11,stroke:#8c959f55
+```
+
+Solid blue boxes are built. Dashed boxes are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU.
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, optionally, Docker.
@@ -75,7 +109,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 ## Roadmap
 
 0. Plan ✅
-1. Core chat service with streaming 🟡 (in progress)
+1. Core chat service with streaming ✅
 2. Basic RAG with citations
 3. Multi-team profiles and tenant isolation
 4. Observability and eval baseline

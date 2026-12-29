@@ -14,6 +14,7 @@ This is also a **learning project**. The point is to understand the architecture
 - Branches get descriptive names with a type prefix, matching the PR's scope: `feat/fastapi-skeleton`, `feat/sse-streaming`, `docs/project-plan`, `fix/stream-cancellation`, `chore/ci`. Prefixes are `feat/`, `fix/`, `docs/`, `chore/`, `refactor/`, and `test/`.
 - Each PR description includes a walkthrough of the architecture and tooling choices, plus links to docs worth reading.
 - The README is updated whenever a PR changes how you run or use thoth.
+- The architecture diagram in the README is updated in any PR that adds, removes, or finishes a component. Keep it to components, not details.
 - This file is updated as phases progress.
 - Claude writes the code and the maintainer reviews. The focus is architecture and tooling tradeoffs, not LLM basics.
 - **Keep code simple.** Prefer the obvious approach and the fewest moving parts. No abstractions until there's a second real use for them.
@@ -24,26 +25,12 @@ This is also a **learning project**. The point is to understand the architecture
 
 ## Target architecture
 
-```
-                         ┌──────────────────────────┐
-  Open WebUI  ──OpenAI──▶│  thoth API (FastAPI)     │
-  (chat UI)    protocol  │  /v1/chat/completions    │
-  Slack (later)  + SSE   │  /v1/models  (1 per team)│
-                         │                          │
-                         │  team profile resolver   │──▶ teams/*.yaml
-                         │  LangGraph agent         │──▶ MCP tool servers (per team)
-                         │  LlamaIndex retrieval    │──▶ Postgres + pgvector
-                         └──────────┬───────────────┘
-                                    │ OpenAI protocol
-                                    ▼
-                           LiteLLM Proxy (model gateway)
-                                    │
-                                    ▼
-                           Ollama (chat + embedding models)
+The [diagram in the README](../README.md#architecture) shows the main components, and which ones are built so far. What it leaves out:
 
-  Cross-cutting: Langfuse (traces, prompt versions, scores) · Ragas (offline evals)
-  Runtime: Docker Compose → local Kubernetes (kind/k3d + Helm) in Phase 7
-```
+- **Inside thoth:** a team profile resolver reads `teams/*.yaml`, a LangGraph agent calls MCP tool servers (per team), and LlamaIndex handles retrieval from Postgres. Each team shows up as a model in `/v1/models`.
+- **Protocol:** clients talk to thoth, and thoth talks to LiteLLM, over the OpenAI protocol. Replies stream over SSE.
+- **Cross-cutting:** Langfuse (traces, prompt versions, scores), fed by both thoth and LiteLLM, and Ragas (offline evals).
+- **Runtime:** Docker Compose, then local Kubernetes (kind/k3d + Helm) in Phase 7.
 
 ### Key design choices (and why)
 
@@ -188,10 +175,10 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.2 | Model gateway (LiteLLM + Ollama) | ✅ | [#3](https://github.com/kareemshahin/thoth/pull/3) |
 | 1.3 | OpenAI-compatible chat endpoint | ✅ | [#4](https://github.com/kareemshahin/thoth/pull/4) |
 | 1.4 | Streaming, in depth | ✅ | [#5](https://github.com/kareemshahin/thoth/pull/5) |
-| 1.5 | Open WebUI | 🟡 | (this PR) |
+| 1.5 | Open WebUI | ✅ | [#6](https://github.com/kareemshahin/thoth/pull/6) |
 | 2.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 1 (core chat service), which PR 1.5 completes.
+**Current focus:** Phase 1 is done. Phase 2 (basic RAG) is next.
 **Next up:** PR 2.1 (Postgres + pgvector), the start of Phase 2.
 
 ## Decision log
