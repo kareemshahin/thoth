@@ -25,11 +25,18 @@ def main() -> None:
 
     try:
         result = ingest(args.folder, Settings(), rebuild=args.rebuild)
+    except openai.APITimeoutError:  # a kind of APIConnectionError, so it has to come first
+        sys.exit("Ingestion failed: the embedding model took too long to respond.")
     except openai.APIConnectionError:
         sys.exit("Ingestion failed: can't reach the model gateway. Is the stack up?")
     except OperationalError as exc:
         sys.exit(f"Ingestion failed: can't use the database. Is the stack up?\n{exc.orig}")
-    except (openai.APIError, SQLAlchemyError, ValueError) as exc:
+    except SQLAlchemyError as exc:
+        reason = str(getattr(exc, "orig", None) or exc)  # without the SQL, which can be huge
+        if "dimensions" in reason:
+            reason += "\nIf you changed the embedding model, run it again with --rebuild."
+        sys.exit(f"Ingestion failed: {reason}")
+    except (openai.APIError, ValueError) as exc:
         sys.exit(f"Ingestion failed: {exc}")
     print(
         f"{result.added} pages added, {result.changed} changed, {result.removed} removed, "

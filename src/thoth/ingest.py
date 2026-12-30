@@ -4,7 +4,7 @@ import hashlib
 import re
 from collections import defaultdict
 from dataclasses import dataclass
-from itertools import batched, takewhile
+from itertools import batched, takewhile, zip_longest
 from pathlib import Path
 
 import httpx2
@@ -18,9 +18,10 @@ from sqlalchemy import Engine, create_engine, inspect, make_url, text
 from thoth.config import Settings
 
 TABLE = "chunks"  # PGVectorStore adds a prefix, so the real name is data_chunks
-MAX_TOKENS = 512  # longer sections are split again
+REBUILD_SCHEMA = "thoth_rebuild"  # where --rebuild prepares the new table
+MAX_TOKENS = 1024  # longer sections are split again; nomic-embed-text reads at most 2048
 OVERLAP_TOKENS = 64
-MAX_INTRO = 500  # characters
+MAX_INTRO = 1000  # characters
 EMBED_BATCH = 64
 
 by_heading = MarkdownNodeParser(header_path_separator=" > ")
@@ -47,7 +48,8 @@ def ingest(
 
     Each chunk carries a hash of its page, which is how the next run knows what changed. Everything
     is embedded before anything is written, and old chunks go last. So a failed run never leaves a
-    page missing, and running it again finishes the job.
+    page missing, and running it again finishes the job. A rebuild fills a new table and then swaps
+    it in, because another model's vectors can differ in size.
     """
     pages = {
         path.relative_to(folder).as_posix(): content
@@ -56,6 +58,8 @@ def ingest(
     }
     if not pages:  # most likely the wrong folder, and carrying on would remove every page
         raise ValueError(f"No Markdown pages found in {folder}")
+    if unreadable := [path for path, content in pages.items() if "\0" in content]:
+        raise ValueError(f"Not UTF-8 text: {', '.join(unreadable)}")
     hashes = {path: hashlib.sha256(content.encode()).hexdigest() for path, content in pages.items()}
 
     engine = create_engine(_url(settings, "psycopg2"))
@@ -82,17 +86,23 @@ def ingest(
         ]
         _embed(nodes, settings, http_client)
 
-        if rebuild:  # start with a new table, because another model's vectors can differ in size
+        if rebuild:  # clear what a failed rebuild may have left
             with engine.begin() as db:
-                db.execute(text(f"DROP TABLE IF EXISTS data_{TABLE}"))
+                db.execute(text(f"DROP SCHEMA IF EXISTS {REBUILD_SCHEMA} CASCADE"))
         if nodes:
             PGVectorStore.from_params(
                 connection_string=_url(settings, "psycopg2"),
                 async_connection_string=_url(settings, "asyncpg"),
                 table_name=TABLE,
+                schema_name=REBUILD_SCHEMA if rebuild else "public",
                 embed_dim=len(nodes[0].embedding),
             ).add(nodes)
-        if stale and not rebuild:
+        if rebuild:
+            with engine.begin() as db:
+                db.execute(text(f"DROP TABLE IF EXISTS data_{TABLE}"))
+                db.execute(text(f"ALTER TABLE {REBUILD_SCHEMA}.data_{TABLE} SET SCHEMA public"))
+                db.execute(text(f"DROP SCHEMA {REBUILD_SCHEMA}"))
+        elif stale:
             old = [node_id for path in stale for node_id, _ in stored[path]]
             with engine.begin() as db:
                 db.execute(
@@ -118,21 +128,34 @@ def split_page(content: str) -> list[str]:
     """
     sections = by_heading.get_nodes_from_documents([Document(text=content)])
     lead = list(takewhile(lambda section: not section.text.startswith("##"), sections))
+    rest = sections[len(lead) :]
     lead_text = "\n\n".join(section.text for section in lead)
     intro = lead_text
     if len(intro) > MAX_INTRO:
         intro = intro[:MAX_INTRO].rsplit("\n\n", 1)[0]  # keep whole paragraphs if possible
 
-    first, *others = by_size.split_text(lead_text) if lead_text else [""]
-    chunks = [first] if first else []
-    chunks += [f"{intro}\n\n{part}" for part in others]
-    for section in sections[len(lead) :]:
-        if "\n" not in section.text:  # only a heading; its subsections name it below
-            continue
+    chunks = _split_long(lead_text, intro) if lead_text else []
+    for section, following in zip_longest(rest, rest[1:]):
+        heading, _, body = section.text.partition("\n")
+        if not body and following and _level(following.text) > _level(heading):
+            continue  # nothing but a heading, and its subsections name it
         parents = section.metadata["header_path"].strip(" >")
-        prefix = "\n\n".join(filter(None, [intro, parents if " > " in parents else ""]))
-        chunks += [f"{prefix}\n\n{part}".strip() for part in by_size.split_text(section.text)]
+        if f"# {parents}" in intro:  # just the title, which the introduction has
+            parents = ""
+        context = "\n\n".join(filter(None, [intro, parents]))
+        first, *others = _split_long(section.text, f"{context}\n\n{heading}")
+        chunks += [f"{context}\n\n{first}".strip(), *others]
     return chunks
+
+
+def _split_long(content: str, context: str) -> list[str]:
+    """Split text that is over the size limit, and start every part but the first with context."""
+    first, *others = by_size.split_text(content)
+    return [first, *(f"{context}\n\n{part}".strip() for part in others)]
+
+
+def _level(heading: str) -> int:
+    return len(heading) - len(heading.lstrip("#"))
 
 
 def _title(path: str, content: str) -> str:
