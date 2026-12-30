@@ -1,1 +1,1 @@
-"""thoth: a configurable, multi-team RAG support bot."""
+"""thoth: a configurable RAG support bot that each team runs for itself."""

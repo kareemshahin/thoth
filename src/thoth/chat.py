@@ -14,7 +14,7 @@ from pydantic_core import PydanticCustomError
 from thoth.errors import APIError, from_gateway
 from thoth.streaming import ChatStream, cancel_on_disconnect, first_chunk, log_timing
 
-# The one model callers see for now. Phase 3 replaces it with one model per team profile.
+# The one model callers see. Phase 3 makes the name configurable, so each team can pick its own.
 MODEL_ID = "thoth"
 
 # Optional fields passed on to the gateway. It's a list because LiteLLM also takes its own controls
