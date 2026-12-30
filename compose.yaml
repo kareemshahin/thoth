@@ -41,6 +41,23 @@ services:
       timeout: 3s
       retries: 10
 
+  postgres:
+    image: pgvector/pgvector:1.0.0-pg18
+    environment:
+      POSTGRES_USER: thoth
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-thoth-dev} # only used when the volume is first created
+      POSTGRES_DB: thoth
+    volumes:
+      - postgres:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      # Over TCP, because the temporary server used for first-time setup only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "thoth"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   open-webui:
     image: ghcr.io/open-webui/open-webui:v0.14.3-slim
     environment:
@@ -71,3 +88,4 @@ services:
 
 volumes:
   open-webui:
+  postgres:

@@ -37,12 +37,12 @@ flowchart LR
 
     classDef built fill:#1f6feb,stroke:#1f6feb,color:#ffffff
     classDef planned fill:#8c959f22,stroke:#8c959f,stroke-dasharray:5 4
-    class webui,thoth,gateway,ollama built
-    class slack,ingest,db,agent,traces planned
+    class webui,thoth,gateway,ollama,db built
+    class slack,ingest,agent,traces planned
     style compose fill:#8c959f11,stroke:#8c959f55
 ```
 
-Solid blue boxes are built. Dashed boxes are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU.
+Solid blue boxes are built. Dashed boxes and arrows are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU.
 
 ## Quickstart
 
@@ -64,12 +64,18 @@ thoth reaches models through a [LiteLLM Proxy](https://docs.litellm.ai/docs/simp
 
 ```bash
 make models          # pull the chat and embedding models into Ollama
-make up              # start LiteLLM (:4000), thoth (:8000), and Open WebUI (:3000) with Docker Compose
+make up              # start LiteLLM (:4000), thoth (:8000), Postgres (:5432), and Open WebUI (:3000)
 make gateway-check   # one chat and one embedding request through the gateway
 make down
 ```
 
 Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
+
+### Database
+
+Postgres with [pgvector](https://github.com/pgvector/pgvector) will hold the team's docs as searchable chunks. It's empty until ingestion lands. `make psql` opens a SQL prompt. If something else on your machine already uses port 5432, set `POSTGRES_PORT` in `.env`.
+
+`make compare-indexes` shows how exact search compares with pgvector's two index types on made-up data. It takes about a minute and cleans up after itself.
 
 ### Chat
 
