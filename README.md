@@ -8,7 +8,7 @@ Each team runs **its own instance**: the same image, pointed at that team's docs
 
 ## Status
 
-🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It has no RAG yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It can load a team's docs into its database, but doesn't use them in answers yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Architecture
 
@@ -20,29 +20,30 @@ flowchart LR
         webui("<b>Open WebUI</b><br/>chat window")
         thoth("<b>thoth</b><br/>chat API")
         gateway("<b>LiteLLM</b><br/>model gateway")
-        ingest("<b>Ingestion</b><br/>LlamaIndex")
         db[("<b>Team docs</b><br/>Postgres + pgvector")]
         agent("<b>Agent and tools</b><br/>LangGraph + MCP")
         traces("<b>Langfuse</b><br/>tracing")
     end
 
     ollama("<b>Ollama</b><br/>local models")
+    ingest("<b>Ingestion</b><br/>LlamaIndex")
 
     webui --> thoth --> gateway --> ollama
     slack -.-> thoth
     thoth -.-> agent
     thoth -.-> traces
     thoth -.-> db
-    ingest -.-> db
+    ingest --> db
+    ingest --> gateway
 
     classDef built fill:#1f6feb,stroke:#1f6feb,color:#ffffff
     classDef planned fill:#8c959f22,stroke:#8c959f,stroke-dasharray:5 4
-    class webui,thoth,gateway,ollama,db built
-    class slack,ingest,agent,traces planned
+    class webui,thoth,gateway,ollama,db,ingest built
+    class slack,agent,traces planned
     style compose fill:#8c959f11,stroke:#8c959f55
 ```
 
-Solid blue boxes are built. Dashed boxes and arrows are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU.
+Solid blue boxes are built. Dashed boxes and arrows are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU. Ingestion is a command you run when the docs change.
 
 ## Quickstart
 
@@ -73,7 +74,25 @@ Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.y
 
 ### Database
 
-Postgres with [pgvector](https://github.com/pgvector/pgvector) will hold the team's docs as searchable chunks. It's empty until ingestion lands. `make psql` opens a SQL prompt. If something else on your machine already uses port 5432, set `POSTGRES_PORT` in `.env`.
+Postgres with [pgvector](https://github.com/pgvector/pgvector) holds the team's docs as searchable chunks. `make psql` opens a SQL prompt. If something else on your machine already uses port 5432, set `POSTGRES_PORT` in `.env`, and change the port in `THOTH_DATABASE_URL` to match.
+
+### Loading docs
+
+With the stack up:
+
+```bash
+make ingest                                  # the Platform Engineering sample docs
+uv run thoth ingest path/to/docs             # your own folder of Markdown pages
+uv run thoth ingest path/to/docs --rebuild   # process every page again
+```
+
+The database ends up matching the folder: new and changed pages are processed, and pages that are gone from the folder are removed. So always pass the whole docs folder, not part of it. Use `--rebuild` after changing the embedding model or how pages are split, because neither changes the pages themselves.
+
+To see the chunks, run `make psql` and then:
+
+```sql
+SELECT metadata_->>'path' AS page, text FROM data_chunks LIMIT 5;
+```
 
 ### Chat
 

@@ -3,10 +3,11 @@ IMAGE ?= thoth:dev
 # Ollama models behind the gateway aliases. Keep in sync with litellm/config.yaml.
 CHAT_MODEL ?= qwen3:8b
 EMBED_MODEL ?= nomic-embed-text
+DOCS ?= examples/platform-engineering/docs
 GATEWAY ?= http://localhost:4000
 LITELLM_MASTER_KEY ?= sk-thoth-dev
 
-.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check psql
+.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check psql ingest
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -59,3 +60,6 @@ gateway-check: ## Send one chat and one embedding request through the gateway
 
 psql: ## Open a SQL prompt on the database
 	docker compose exec postgres psql -U thoth
+
+ingest: ## Load the docs in DOCS into the database (needs the stack up)
+	uv run thoth ingest $(DOCS)

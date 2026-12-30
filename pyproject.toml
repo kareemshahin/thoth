@@ -8,10 +8,16 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.168",
     "httpx2>=2.18",
+    "llama-index-core>=0.14",
+    "llama-index-vector-stores-postgres>=0.10",
     "openai>=3.76",
     "pydantic-settings>=2.16",
+    "sqlalchemy>=2.0",
     "uvicorn[standard]>=0.58",
 ]
+
+[project.scripts]
+thoth = "thoth.cli:main"
 
 [dependency-groups]
 dev = [
