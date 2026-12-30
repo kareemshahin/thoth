@@ -92,6 +92,7 @@ def test_the_model_gets_the_docs_and_the_reply_lists_the_ones_it_cited(stream):
     ("reply", "options"),
     [
         ("The docs don't cover that.", {}),
+        ("Use `hosts[1]`, or:\n\n```\nhosts[1]\n```", {}),  # code, not citations
         ('{"steps": "[1]"}', {"response_format": {"type": "json_object"}}),
     ],
 )
@@ -101,7 +102,7 @@ def test_replies_without_citations_and_json_are_left_alone(reply, options, strea
 
 
 def test_a_follow_up_is_searched_with_the_question_before_it_and_without_old_citations():
-    model, search = Model("Yes [1, 2]."), Search(*FOUND)
+    model, search = Model("Yes, run `get items[1]` [1, 2]."), Search(*FOUND)
     with TestClient(app_with(model, search)) as client:
         reply = ask(client, "Can I roll back?")
         assert reply.count("\n- [") == 2
@@ -109,10 +110,10 @@ def test_a_follow_up_is_searched_with_the_question_before_it_and_without_old_cit
         parts = [{"type": "text", "text": "And in staging?"}]  # some clients send text this way
         ask(client, "Hi", "Can I roll back?", answered, {"role": "user", "content": parts})
 
-    assert search.questions == ["Can I roll back?", "Can I roll back?\nAnd in staging?"]
+    assert search.questions == ["Can I roll back?", "And in staging?\nCan I roll back?"]
     *_, first, answer, second = model.requests[1]["messages"]
     assert first["content"] == "Can I roll back?"
-    assert answer["content"] == "Yes."
+    assert answer["content"] == "Yes, run `get items[1]`."
     assert second["content"].endswith("Question: And in staging?")
 
 

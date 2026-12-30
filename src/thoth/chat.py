@@ -99,7 +99,8 @@ async def _answer(body: ChatRequest, state: State) -> dict[str, Any] | ChatStrea
         messages=messages,
         extra_body=options,
     )
-    if options.get("response_format"):  # JSON, which a list of sources would break
+    if options.get("response_format") not in (None, {"type": "text"}):
+        # The caller wants JSON, which a list of sources would break.
         ending = no_ending
     if body.stream:
         return await _stream(create, body, ending, started)

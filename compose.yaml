@@ -30,6 +30,10 @@ services:
       # No value: passed through from the shell or .env when set there.
       THOTH_GATEWAY_TIMEOUT:
       THOTH_CHAT_MODEL:
+      # These must match what `thoth ingest` used.
+      THOTH_EMBED_MODEL:
+      THOTH_EMBED_DOCUMENT_PREFIX:
+      THOTH_EMBED_QUERY_PREFIX:
       THOTH_LOG_LEVEL:
     depends_on:
       litellm:

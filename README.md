@@ -70,7 +70,7 @@ make gateway-check   # one chat and one embedding request through the gateway
 make down
 ```
 
-Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
+Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there, then run `make down && make up`, because `make up` alone doesn't notice changes inside that file.
 
 ### Database
 
@@ -109,6 +109,8 @@ You can also open [localhost:8000/debug/retrieve?q=roll back a release](http://l
 With the stack up and the [docs loaded](#loading-docs), open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
 
 thoth answers only from the loaded docs, and says so when they don't cover a question. Numbers like [1] show which page each fact came from, and thoth lists those pages under the answer. The model picks the numbers and can get them wrong, so check the page before running anything risky.
+
+thoth treats every loaded page as true, and may answer from an outdated one even if the page says it's deprecated. Keep the folder clean: delete or update old pages, then run `thoth ingest` again.
 
 ### API
 

@@ -16,15 +16,17 @@ You answer questions about a team's docs. Each question comes with numbered sour
 - After each fact, cite its source by number, like [1] or [2]. Don't list the sources at the end.
 - If the sources don't answer the question, say that the docs don't cover it, and don't guess. \
 If they answer part of it, answer that part and say what's missing.
-- Some sources are outdated. Ignore ones marked deprecated. When two disagree, use the one that \
-was updated last.
-- Some sources only apply to one environment, such as staging or production. Use the one that \
-was asked about. If that isn't clear and it matters, say which one your answer is for.
-- Be brief. Start with the answer, and copy commands exactly.
+- When two sources disagree, use the one that was updated last, and leave out what the older \
+one says.
+- Some sources only apply to one situation, such as an environment, a region, or a plan. Use the \
+one that was asked about. If that isn't clear and it matters, say which one your answer is for.
+- Be brief. Start with the answer, and copy commands exactly. Include any check or warning that \
+the source gives for doing it safely.
 - If the message isn't a question, such as a greeting, reply normally without sources."""
 
 SOURCES_HEADING = "\n\n**Sources**\n"
-CITATION = re.compile(r" ?\[(\d+(?:, ?\d+)*)\]")
+# Code comes first, so that it's skipped: the [0] in `items[0]` isn't a citation.
+CODE_OR_CITATION = re.compile(r"```.*?```|`[^`\n]*`| ?\[(\d+(?:, ?\d+)*)\]", re.DOTALL)
 
 # Given the model's whole reply, returns the text to add to the end of it.
 Ending = Callable[[str], str]
@@ -50,8 +52,9 @@ async def ground(
 
     # Number pages, not chunks, so that every part of a page is cited the same way.
     pages: dict[tuple[str, str], list[str]] = {}
-    # "How long does it take?" finds nothing useful without the question before it.
-    search_for = "\n".join(list(questions.values())[-2:])
+    # "How long does it take?" finds nothing useful without the question before it. That one goes
+    # last, so if the two are too long for the embedding model, it's the one that gets cut.
+    search_for = "\n".join(reversed(list(questions.values())[-2:]))
     for chunk in await retriever.search(search_for, SEARCH_LIMIT):
         pages.setdefault((chunk.title, chunk.path), []).append(chunk.text)
     sources = "\n\n".join(
@@ -69,7 +72,9 @@ async def ground(
         grounded.append(message | {"content": content})
 
     def ending(reply: str) -> str:
-        cited = {int(n) for found in CITATION.findall(reply) for n in found.split(",")}
+        cited = {
+            int(n) for found in CODE_OR_CITATION.findall(reply) if found for n in found.split(",")
+        }
         lines = [
             f"- [{number}] {title} (`{path}`)"
             for number, (title, path) in enumerate(pages, start=1)
@@ -91,4 +96,6 @@ def _text(content: Any) -> str:
 def _without_sources(reply: str) -> str:
     """An earlier reply without its citations. Every question numbers its sources afresh."""
     answer, heading, _ = reply.rpartition(SOURCES_HEADING)
-    return CITATION.sub("", answer) if heading else reply
+    if not heading:
+        return reply
+    return CODE_OR_CITATION.sub(lambda found: "" if found[1] else found[0], answer)

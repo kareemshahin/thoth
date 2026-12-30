@@ -8,7 +8,7 @@ Real docs are messy, so these are too:
 
 | Trap | Where | What a good answer does |
 |---|---|---|
-| **Outdated, and says so** | `deploys/deploy-pipeline-jenkins.md` | Uses the current pipeline page. The warning is only at the top, so a chunk from the middle looks current. |
+| **Outdated, and says so** | `deploys/deploy-pipeline-jenkins.md` | Uses the current pipeline page. The warning is only at the top, so a chunk from the middle looks current. thoth still gets this wrong (see "Who approves a production deploy?"). |
 | **Outdated, and doesn't say so** | `on-call/on-call-handbook.md` (2025) and `on-call/on-call-guide.md` (2026) | Uses the newer page. Only the dates tell them apart. |
 | **Nearly the same page, dangerous to mix up** | `runbooks/restart-redis-staging.md` and `runbooks/restart-redis-production.md` | Uses the right environment, or asks which one. |
 | **Needs two pages** | See the questions below | Combines them. |
@@ -29,5 +29,7 @@ Real docs are messy, so these are too:
 | My last release dropped a column. Can I roll it back? | Not to a version that uses the column. Fix forward, or restore the column first. | `deploys/database-migrations`, `deploys/rollbacks` |
 | I get "permission denied" on a rollback during an incident. What now? | Ask the platform on-call, or give yourself emergency access for 1 hour (SEV1 or SEV2 only) | `deploys/rollbacks`, `access/requesting-access` |
 | Why do we wait 7 days before dropping a column? | The March 2026 checkout outage | `deploys/database-migrations`, `postmortems/2026-03-checkout-outage` |
+| How long does a rollback take? | About 3 minutes (not 20) | `deploys/rollbacks` |
+| Do I need approval to swap an on-call shift? | No. Find someone, then change it in PagerDuty yourself. | `on-call/on-call-guide` |
 | How much extra are we paid for being on call? | Not in the docs | None |
 | How do I set up a VPN? | Not in the docs. They mention needing one, but not how to set it up. | None |
