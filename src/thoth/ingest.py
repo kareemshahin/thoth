@@ -13,11 +13,11 @@ from llama_index.core.node_parser import MarkdownNodeParser, SentenceSplitter
 from llama_index.core.schema import TextNode
 from llama_index.vector_stores.postgres import PGVectorStore
 from openai import OpenAI
-from sqlalchemy import Engine, create_engine, inspect, make_url, text
+from sqlalchemy import Engine, create_engine, inspect, text
 
 from thoth.config import Settings
+from thoth.store import TABLE, database_url
 
-TABLE = "chunks"  # PGVectorStore adds a prefix, so the real name is data_chunks
 REBUILD_SCHEMA = "thoth_rebuild"  # where --rebuild prepares the new table
 MAX_TOKENS = 1024  # longer sections are split again; nomic-embed-text reads at most 2048
 OVERLAP_TOKENS = 64
@@ -62,7 +62,7 @@ def ingest(
         raise ValueError(f"Not UTF-8 text: {', '.join(unreadable)}")
     hashes = {path: hashlib.sha256(content.encode()).hexdigest() for path, content in pages.items()}
 
-    engine = create_engine(_url(settings, "psycopg2"))
+    engine = create_engine(database_url(settings, "psycopg2"))
     try:
         stored = _stored_chunks(engine)
         stale = {
@@ -91,8 +91,8 @@ def ingest(
                 db.execute(text(f"DROP SCHEMA IF EXISTS {REBUILD_SCHEMA} CASCADE"))
         if nodes:
             PGVectorStore.from_params(
-                connection_string=_url(settings, "psycopg2"),
-                async_connection_string=_url(settings, "asyncpg"),
+                connection_string=database_url(settings, "psycopg2"),
+                async_connection_string=database_url(settings, "asyncpg"),
                 table_name=TABLE,
                 schema_name=REBUILD_SCHEMA if rebuild else "public",
                 embed_dim=len(nodes[0].embedding),
@@ -190,8 +190,3 @@ def _stored_chunks(engine: Engine) -> dict[str, list[tuple[str, str]]]:
             for node_id, path, page_hash in db.execute(text(query)):
                 stored[path].append((node_id, page_hash))
     return dict(stored)
-
-
-def _url(settings: Settings, driver: str) -> str:
-    url = make_url(settings.database_url.get_secret_value())
-    return url.set(drivername=f"postgresql+{driver}").render_as_string(hide_password=False)

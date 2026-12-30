@@ -1,14 +1,12 @@
 """Ingestion against a real Postgres, with only the gateway's HTTP responses faked."""
 
 import json
-import zlib
-from collections.abc import Callable
 
-import httpx2
 import openai
 import pytest
-from sqlalchemy import create_engine, make_url, text
-from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from fakes import Gateway, vector
+from sqlalchemy import create_engine, text
+from sqlalchemy.exc import SQLAlchemyError
 
 from thoth.config import Settings
 from thoth.ingest import ingest, split_page
@@ -27,50 +25,6 @@ Press Rebuild.
 
 Wait.
 """
-
-
-@pytest.fixture
-def settings():
-    """Settings for an empty database that is dropped afterwards. The real one isn't touched."""
-    url = make_url(Settings().database_url.get_secret_value())
-    admin = create_engine(url, isolation_level="AUTOCOMMIT", connect_args={"connect_timeout": 3})
-    drop = text("DROP DATABASE IF EXISTS thoth_test WITH (FORCE)")
-    try:
-        with admin.connect() as db:
-            db.execute(drop)
-            db.execute(text("CREATE DATABASE thoth_test"))
-    except OperationalError:
-        pytest.skip("needs Postgres: run `make up` first")
-    test_url = url.set(database="thoth_test").render_as_string(hide_password=False)
-    yield Settings(_env_file=None, gateway_url="http://gateway/v1", database_url=test_url)
-    with admin.connect() as db:
-        db.execute(drop)
-    admin.dispose()
-
-
-def vector(sent: str) -> list[float]:
-    """A different vector for each text, so a mix-up shows."""
-    return [float(zlib.crc32(sent.encode()) % 100_000), 1.0, 0.0]
-
-
-class Gateway:
-    """Answers embedding requests and records the texts it was sent."""
-
-    def __init__(self, vector: Callable[[str], list[float]] = vector, down: bool = False):
-        self.vector, self.down, self.texts = vector, down, []
-        self.client = httpx2.Client(transport=httpx2.MockTransport(self.reply))
-
-    def reply(self, request: httpx2.Request) -> httpx2.Response:
-        if self.down:
-            return httpx2.Response(500, json={"error": {"message": "model is down"}})
-        body = json.loads(request.content)
-        assert body["model"] == "embed-default"
-        self.texts += body["input"]
-        data = [
-            {"object": "embedding", "index": i, "embedding": self.vector(sent)}
-            for i, sent in enumerate(body["input"])
-        ]
-        return httpx2.Response(200, json={"object": "list", "model": "m", "data": data})
 
 
 def sql(settings: Settings, statement: str) -> list[tuple]:

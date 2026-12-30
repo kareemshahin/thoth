@@ -6,6 +6,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
+    "asyncpg>=0.32",
     "fastapi>=0.168",
     "httpx2>=2.18",
     "llama-index-core>=0.14",
