@@ -17,7 +17,7 @@ def vector(sent: str) -> list[float]:
     return [float(zlib.crc32(sent.encode()) % 100_000), 1.0, 0.0]
 
 
-class Gateway:
+class FakeEmbeddings:
     """Answers embedding requests and records the texts it was sent."""
 
     def __init__(self, vector: Callable[[str], list[float]] = vector, down: bool = False):
@@ -40,7 +40,7 @@ class Gateway:
         return httpx2.Response(200, json={"object": "list", "model": "m", "data": data})
 
 
-class Search:
+class FakeSearch:
     """Finds the same chunks for every question, and records the questions."""
 
     def __init__(self, *chunks: Chunk):
@@ -55,10 +55,10 @@ class Search:
 
 
 def app_with(
-    handler: Callable[[httpx2.Request], httpx2.Response], search: Search | None = None
+    handler: Callable[[httpx2.Request], httpx2.Response], search: FakeSearch | None = None
 ) -> FastAPI:
     """The app with a faked gateway, and faked search unless a test passes its own."""
     settings = Settings(_env_file=None, gateway_url="http://gateway/v1", gateway_api_key="sk-test")
     app = create_app(settings, httpx2.AsyncClient(transport=httpx2.MockTransport(handler)))
-    app.state.retriever = search or Search()
+    app.state.retriever = search or FakeSearch()
     return app

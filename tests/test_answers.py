@@ -4,7 +4,7 @@ import json
 
 import httpx2
 import pytest
-from fakes import Gateway, Search, app_with
+from fakes import FakeEmbeddings, FakeSearch, app_with
 from fastapi.testclient import TestClient
 
 from thoth.config import Settings
@@ -20,7 +20,7 @@ JENKINS = Chunk(0.8, "deploys/jenkins.md", "Jenkins", "Press Rebuild.")
 FOUND = [ROLLBACKS[0], JENKINS, ROLLBACKS[1]]
 
 
-class Model:
+class FakeChatModel:
     """A gateway whose model always gives the same reply, streamed or not."""
 
     def __init__(self, reply: str):
@@ -71,8 +71,8 @@ def ask(client: TestClient, *messages: dict | str, stream: bool = False, **optio
 
 @pytest.mark.parametrize("stream", [False, True])
 def test_the_model_gets_the_docs_and_the_reply_lists_the_ones_it_cited(stream):
-    model = Model("Run the rollback command [1]. Nothing else [7].")
-    with TestClient(app_with(model, Search(*FOUND))) as client:
+    model = FakeChatModel("Run the rollback command [1]. Nothing else [7].")
+    with TestClient(app_with(model, FakeSearch(*FOUND))) as client:
         reply = ask(client, "How do I roll back?", stream=stream)
 
     # Only cited pages are listed, and only ones that exist.
@@ -97,12 +97,12 @@ def test_the_model_gets_the_docs_and_the_reply_lists_the_ones_it_cited(stream):
     ],
 )
 def test_replies_without_citations_and_json_are_left_alone(reply, options, stream):
-    with TestClient(app_with(Model(reply), Search(*FOUND))) as client:
+    with TestClient(app_with(FakeChatModel(reply), FakeSearch(*FOUND))) as client:
         assert ask(client, "How do I roll back?", stream=stream, **options) == reply
 
 
 def test_a_follow_up_is_searched_with_the_question_before_it_and_without_old_citations():
-    model, search = Model("Yes, run `get items[1]` [1, 2]."), Search(*FOUND)
+    model, search = FakeChatModel("Yes, run `get items[1]` [1, 2]."), FakeSearch(*FOUND)
     with TestClient(app_with(model, search)) as client:
         reply = ask(client, "Can I roll back?")
         assert reply.count("\n- [") == 2
@@ -121,7 +121,7 @@ def test_a_follow_up_is_searched_with_the_question_before_it_and_without_old_cit
 def test_no_answer_when_the_docs_cannot_be_searched(stream):
     unreachable = Settings(_env_file=None, database_url="postgresql://thoth:secret@localhost:1/x")
     body = {"model": "thoth", "messages": [{"role": "user", "content": "hi"}], "stream": stream}
-    with TestClient(create_app(unreachable, Gateway().async_client)) as client:
+    with TestClient(create_app(unreachable, FakeEmbeddings().async_client)) as client:
         resp = client.post("/v1/chat/completions", json=body)
 
     assert resp.status_code == 503
@@ -130,8 +130,8 @@ def test_no_answer_when_the_docs_cannot_be_searched(stream):
 
 def test_from_a_folder_of_docs_to_an_answer(tmp_path, settings):
     (tmp_path / "rollbacks.md").write_text("# Rolling back\n\nRun `acmectl rollback`.")
-    ingest(tmp_path, settings, http_client=Gateway().client)
-    model, embeddings = Model("Run `acmectl rollback` [1]."), Gateway()
+    ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
+    model, embeddings = FakeChatModel("Run `acmectl rollback` [1]."), FakeEmbeddings()
 
     def gateway(request: httpx2.Request) -> httpx2.Response:
         chat = request.url.path.endswith("/chat/completions")

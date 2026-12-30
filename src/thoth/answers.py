@@ -29,24 +29,24 @@ SOURCES_HEADING = "\n\n**Sources**\n"
 CODE_OR_CITATION = re.compile(r"```.*?```|`[^`\n]*`| ?\[(\d+(?:, ?\d+)*)\]", re.DOTALL)
 
 # Given the model's whole reply, returns the text to add to the end of it.
-Ending = Callable[[str], str]
+Footer = Callable[[str], str]
 
 
-def no_ending(_: str) -> str:
+def no_footer(_: str) -> str:
     return ""
 
 
-async def ground(
+async def add_sources(
     messages: list[dict[str, Any]], retriever: Retriever
-) -> tuple[list[dict[str, Any]], Ending]:
+) -> tuple[list[dict[str, Any]], Footer]:
     """Add the docs that match the last question to the conversation."""
     questions = {
         i: _text(message.get("content"))
         for i, message in enumerate(messages)
         if message.get("role") == "user"
     }
-    asked = max(questions, default=-1)
-    question = questions.get(asked, "")
+    last_question_index = max(questions, default=-1)
+    question = questions.get(last_question_index, "")
     if not question.strip():
         raise APIError(400, "There is no user message with text to answer.", param="messages")
 
@@ -62,16 +62,16 @@ async def ground(
         for number, texts in enumerate(pages.values(), start=1)
     )
 
-    grounded = [{"role": "system", "content": INSTRUCTIONS}]
+    prepared = [{"role": "system", "content": INSTRUCTIONS}]
     for i, message in enumerate(messages):
         content = message.get("content")
-        if i == asked:
+        if i == last_question_index:
             content = f"{sources or 'No sources were found.'}\n\nQuestion: {question}"
         elif message.get("role") == "assistant" and isinstance(content, str):
             content = _without_sources(content)
-        grounded.append(message | {"content": content})
+        prepared.append(message | {"content": content})
 
-    def ending(reply: str) -> str:
+    def footer(reply: str) -> str:
         cited = {
             int(n) for found in CODE_OR_CITATION.findall(reply) if found for n in found.split(",")
         }
@@ -82,7 +82,7 @@ async def ground(
         ]
         return SOURCES_HEADING + "\n".join(lines) if lines else ""
 
-    return grounded, ending
+    return prepared, footer
 
 
 def _text(content: Any) -> str:

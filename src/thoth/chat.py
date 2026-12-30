@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
 from starlette.datastructures import State
 
-from thoth.answers import Ending, ground, no_ending
+from thoth.answers import Footer, add_sources, no_footer
 from thoth.errors import APIError, from_gateway
 from thoth.streaming import ChatStream, cancel_on_disconnect, first_chunk, log_timing
 
@@ -91,7 +91,7 @@ async def chat_completions(body: ChatRequest, request: Request) -> dict[str, Any
 
 async def _answer(body: ChatRequest, state: State) -> dict[str, Any] | ChatStream:
     started = time.perf_counter()
-    messages, ending = await ground(body.messages, state.retriever)
+    messages, footer = await add_sources(body.messages, state.retriever)
     options = {name: value for name, value in body.model_extra.items() if name in FORWARDED}
     create = partial(
         state.gateway.chat.completions.create,
@@ -101,27 +101,27 @@ async def _answer(body: ChatRequest, state: State) -> dict[str, Any] | ChatStrea
     )
     if options.get("response_format") not in (None, {"type": "text"}):
         # The caller wants JSON, which a list of sources would break.
-        ending = no_ending
+        footer = no_footer
     if body.stream:
-        return await _stream(create, body, ending, started)
-    return await _complete(create, ending, started)
+        return await _stream(create, body, footer, started)
+    return await _complete(create, footer, started)
 
 
-async def _complete(create: Callable[..., Any], ending: Ending, started: float) -> dict[str, Any]:
+async def _complete(create: Callable[..., Any], footer: Footer, started: float) -> dict[str, Any]:
     completion = await create()
     # The client doesn't validate replies, so this could be a string or an empty object.
     if not getattr(completion, "choices", None):
         raise ValueError("not a chat completion")
     message = getattr(completion.choices[0], "message", None)
     if isinstance(text := getattr(message, "content", None), str):
-        message.content = text + ending(text)
+        message.content = text + footer(text)
     log_timing("done", started, completion.usage.completion_tokens if completion.usage else None)
     # Report the model the caller asked for, not the gateway alias behind it.
     return completion.model_dump(mode="json", exclude_unset=True) | {"model": MODEL_ID}
 
 
 async def _stream(
-    create: Callable[..., Any], body: ChatRequest, ending: Ending, started: float
+    create: Callable[..., Any], body: ChatRequest, footer: Footer, started: float
 ) -> ChatStream:
     # Always ask for usage: the timing log needs the token count.
     stream = await create(stream=True, stream_options={"include_usage": True})
@@ -129,7 +129,7 @@ async def _stream(
         stream,
         await first_chunk(stream),
         model=MODEL_ID,
-        ending=ending,
+        footer=footer,
         include_usage=bool((body.stream_options or {}).get("include_usage")),
         started=started,
     )

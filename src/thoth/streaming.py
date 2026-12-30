@@ -77,7 +77,7 @@ class ChatStream(StreamingResponse):
         first: ChatCompletionChunk,
         *,
         model: str,
-        ending: Callable[[str], str],
+        footer: Callable[[str], str],
         include_usage: bool,
         started: float,
     ):
@@ -85,7 +85,7 @@ class ChatStream(StreamingResponse):
         headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
         super().__init__(self.events(first), headers=headers)
         self.stream, self.model, self.include_usage = stream, model, include_usage
-        self.ending = ending  # given the whole reply, returns text to add to the end of it
+        self.footer = footer  # given the whole reply, returns text to add to the end of it
         self.text = ""
         self.started, self.first_at = started, time.perf_counter()
         self.pieces = 0  # chunks of the reply itself, not counting the finish and usage chunks
@@ -101,8 +101,8 @@ class ChatStream(StreamingResponse):
                 self.text += getattr(getattr(choice, "delta", None), "content", None) or ""
                 if getattr(choice, "finish_reason", None):
                     # Goes out before the finish, because some clients stop reading there.
-                    if not finished and (extra := self.ending(self.text)):
-                        yield self.event(_with_text(chunk, extra))
+                    if not finished and (extra := self.footer(self.text)):
+                        yield self.event(_text_chunk(chunk, extra))
                     finished = True
                 elif chunk.choices:
                     self.pieces += 1
@@ -138,7 +138,7 @@ class ChatStream(StreamingResponse):
             log_timing(self.outcome, self.started, self.tokens, self.first_at, speed=speed)
 
 
-def _with_text(like: ChatCompletionChunk, text: str) -> ChatCompletionChunk:
+def _text_chunk(like: ChatCompletionChunk, text: str) -> ChatCompletionChunk:
     """A chunk of the same reply that only carries text."""
     choice = {"index": 0, "delta": {"content": text}, "finish_reason": None}
     fields = {"id": like.id, "created": like.created, "object": like.object, "model": like.model}
