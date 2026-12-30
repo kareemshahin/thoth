@@ -152,6 +152,7 @@ Each phase ends with something that works end to end. Each numbered item is one 
 - **6.3 Guardrails.** Input and output checks, PII redaction, and defenses against prompt injection *from retrieved documents* (an underrated RAG risk).
 - **6.4 Feedback loop.** Open WebUI thumbs up/down flows into Langfuse scores and becomes candidate golden-set entries.
 - **6.5 Slack adapter (optional).** A second front end, which shows the value of the OpenAI-compatible core.
+- **To consider: LlamaIndex's `IngestionPipeline`.** Worth another look if we want its ready-made steps, such as a model writing a summary or keywords for each chunk, or if ingestion gets slow enough to need its cache or parallel workers. Use it only for splitting and embedding, and keep our own change tracking and saving (see decision 18).
 
 ### Phase 7: Local Kubernetes
 
