@@ -101,7 +101,7 @@ Each phase ends with something that works end to end. Each numbered item is one 
   *Read:* [pgvector README](https://github.com/pgvector/pgvector)
 - **2.2 Sample corpus: Platform Engineering.** Lives in `examples/platform-engineering/`. A fictional company's platform docs: runbooks, on-call guides, a deploy pipeline overview, Kubernetes conventions, and incident postmortems. They're written to include tricky cases (near-duplicate pages, outdated vs current versions, and answers that need two documents).
   *Learn:* why the test corpus shapes everything downstream.
-- **2.3 Ingestion pipeline.** A `thoth ingest` CLI built on LlamaIndex `IngestionPipeline`: load Markdown, chunk with a heading-aware splitter, embed through LiteLLM, and upsert into `PGVectorStore`. It's idempotent (docs are re-ingested only when their hash changes).
+- **2.3 Ingestion pipeline.** A `thoth ingest` command: load Markdown, split it by heading with LlamaIndex, embed through LiteLLM, and save to `PGVectorStore`. Running it again only processes pages that changed.
   *Learn:* chunking strategy tradeoffs, metadata design, and embedding dimension and cost.
   *Read:* [LlamaIndex ingestion pipeline](https://developers.llamaindex.ai/python/framework/module_guides/loading/ingestion_pipeline/), [Node parsers](https://developers.llamaindex.ai/python/framework/module_guides/loading/node_parsers/), [Postgres vector store](https://developers.llamaindex.ai/python/framework/integrations/vector_stores/postgres/)
 - **2.4 Retrieval and grounded answers with citations.** Retrieve top-k, build a grounded prompt, stream the answer, and attach the sources. Also covers "I don't know" behavior when retrieval is weak.
@@ -152,6 +152,7 @@ Each phase ends with something that works end to end. Each numbered item is one 
 - **6.3 Guardrails.** Input and output checks, PII redaction, and defenses against prompt injection *from retrieved documents* (an underrated RAG risk).
 - **6.4 Feedback loop.** Open WebUI thumbs up/down flows into Langfuse scores and becomes candidate golden-set entries.
 - **6.5 Slack adapter (optional).** A second front end, which shows the value of the OpenAI-compatible core.
+- **To consider: LlamaIndex's `IngestionPipeline`.** Worth another look if we want its ready-made steps, such as a model writing a summary or keywords for each chunk, or if ingestion gets slow enough to need its cache or parallel workers. Use it only for splitting and embedding, and keep our own change tracking and saving (see decision 18).
 
 ### Phase 7: Local Kubernetes
 
@@ -179,14 +180,14 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.4 | Streaming, in depth | ✅ | [#5](https://github.com/kareemshahin/thoth/pull/5) |
 | 1.5 | Open WebUI | ✅ | [#6](https://github.com/kareemshahin/thoth/pull/6) |
 | 2.1 | Postgres + pgvector | ✅ | [#9](https://github.com/kareemshahin/thoth/pull/9) |
-| 2.2 | Sample corpus: Platform Engineering | 🟡 | (this PR) |
-| 2.3 | Ingestion pipeline | ⬜ | |
+| 2.2 | Sample corpus: Platform Engineering | ✅ | [#10](https://github.com/kareemshahin/thoth/pull/10) |
+| 2.3 | Ingestion pipeline | 🟡 | (this PR) |
 | 2.4 | Grounded answers with citations | ⬜ | |
 | 2.5 | Retrieval debug endpoint | ⬜ | |
 | 3.x–7.x | See phases above | ⬜ | |
 
 **Current focus:** Phase 2 (basic RAG).
-**Next up:** PR 2.3 (ingestion pipeline).
+**Next up:** PR 2.4 (grounded answers with citations).
 
 ## Decision log
 
@@ -210,6 +211,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 14 | 2026-12-30 | One thoth instance per team, each with its own config and database. Replaces the team profiles in decision 2 | One service for many teams, with a `team_id` on every chunk | Simpler code, and separate databases keep teams' data apart without filtering every query. It also suits Kubernetes: one Helm install per team. We give up answers across teams, cheap scaling to hundreds of teams, and learning tenant isolation in a shared database |
 | 15 | 2026-12-30 | Store chunks with LlamaIndex's `PGVectorStore` | Our own tables and SQL, with Alembic migrations | Less code, with search, metadata filters, and hybrid search included. Our own tables mainly helped keep teams apart, which decision 14 makes unnecessary. Easy to reverse, because the table can be rebuilt from the docs |
 | 16 | 2026-12-30 | No vector index: compare every chunk (exact search) with cosine distance | HNSW; IVFFlat | One team's docs are likely hundreds to a few thousand chunks. At 5,000, exact search took about 5 ms and never misses a match, while the model takes seconds. Beyond roughly 50,000 (about 110 ms), use HNSW, which found 98% of the best matches in about 1 ms. Measured on made-up data; the full results and script are in the [PR 2.1 description](https://github.com/kareemshahin/thoth/pull/9) |
+| 17 | 2026-12-30 | Split pages by heading, and start every chunk with its page's introduction | Fixed-size chunks; an LLM-written summary per chunk | Each chunk is one complete section, and the introduction keeps the title, date, and warnings such as "Deprecated" with it. Costs some repeated text |
+| 18 | 2026-12-30 | Store each page's hash on its chunks, and save new chunks before deleting old ones | LlamaIndex's `IngestionPipeline` with a document store | The pipeline deletes a changed page's chunks before embedding the new ones, and keeps its hashes in a separate table. In a test, a failed run followed by undoing the edit left a page missing for good, with no error. This way the two can't disagree, and there's one less table and dependency. `--rebuild` fills a new table and swaps it in, for the same reason |
 
 ## Open questions
 
@@ -227,5 +230,6 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
 - PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and 12 test questions with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
+- PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: `, so questions in PR 2.4 need `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.
