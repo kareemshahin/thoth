@@ -75,8 +75,6 @@ Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.y
 
 Postgres with [pgvector](https://github.com/pgvector/pgvector) will hold the team's docs as searchable chunks. It's empty until ingestion lands. `make psql` opens a SQL prompt. If something else on your machine already uses port 5432, set `POSTGRES_PORT` in `.env`.
 
-`make compare-indexes` shows how exact search compares with pgvector's two index types on made-up data. It takes about a minute and cleans up after itself.
-
 ### Chat
 
 With the stack up, open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
