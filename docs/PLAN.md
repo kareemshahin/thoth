@@ -182,12 +182,12 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 2.1 | Postgres + pgvector | ✅ | [#9](https://github.com/kareemshahin/thoth/pull/9) |
 | 2.2 | Sample corpus: Platform Engineering | ✅ | [#10](https://github.com/kareemshahin/thoth/pull/10) |
 | 2.3 | Ingestion pipeline | ✅ | [#11](https://github.com/kareemshahin/thoth/pull/11) |
-| 2.5 | Retrieval debug endpoint (built before 2.4) | 🟡 | (this PR) |
-| 2.4 | Grounded answers with citations | ⬜ | |
+| 2.5 | Retrieval debug endpoint (built before 2.4) | ✅ | [#12](https://github.com/kareemshahin/thoth/pull/12) |
+| 2.4 | Grounded answers with citations | 🟡 | (this PR) |
 | 3.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 2 (basic RAG).
-**Next up:** PR 2.4 (grounded answers with citations).
+**Current focus:** Phase 2 is done after PR 2.4. Phase 3 (make it configurable) is next.
+**Next up:** PR 3.1 (team config).
 
 ## Decision log
 
@@ -213,6 +213,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 16 | 2026-12-30 | No vector index: compare every chunk (exact search) with cosine distance | HNSW; IVFFlat | One team's docs are likely hundreds to a few thousand chunks. At 5,000, exact search took about 5 ms and never misses a match, while the model takes seconds. Beyond roughly 50,000 (about 110 ms), use HNSW, which found 98% of the best matches in about 1 ms. Measured on made-up data; the full results and script are in the [PR 2.1 description](https://github.com/kareemshahin/thoth/pull/9) |
 | 17 | 2026-12-30 | Split pages by heading, and start every chunk with its page's introduction | Fixed-size chunks; an LLM-written summary per chunk | Each chunk is one complete section, and the introduction keeps the title, date, and warnings such as "Deprecated" with it. Costs some repeated text |
 | 18 | 2026-12-30 | Store each page's hash on its chunks, and save new chunks before deleting old ones | LlamaIndex's `IngestionPipeline` with a document store | The pipeline deletes a changed page's chunks before embedding the new ones, and keeps its hashes in a separate table. In a test, a failed run followed by undoing the edit left a page missing for good, with no error. This way the two can't disagree, and there's one less table and dependency. `--rebuild` fills a new table and swaps it in, for the same reason |
+| 19 | 2026-12-30 | The model cites sources by number in its answer, and thoth lists the cited pages underneath as plain text | A list of every page found; Open WebUI's own source display | You can see which page backs each fact, it works in every client, and page names can't be made up. A small model may still cite the wrong number. Open WebUI's display could be added on top |
+| 20 | 2026-12-30 | Give the model the 10 closest chunks, and let it decide when the docs don't cover a question | 5 chunks; a minimum score | In a test with `nomic-embed-text`, 5 chunks missed a page that one of the 12 sample questions needs. A minimum score can't work: a question with no answer in the docs scored 0.678, higher than one with an answer (0.615) |
 
 ## Open questions
 
@@ -232,5 +234,6 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and 12 test questions with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
 - PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: ` and questions get `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
+- PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.

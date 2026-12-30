@@ -74,7 +74,9 @@ services:
       WEBUI_AUTH: "false"
       CORS_ALLOW_ORIGIN: http://localhost:3000;http://127.0.0.1:3000
       OFFLINE_MODE: "true" # no update checks or model downloads
-      # Extra model calls after each reply. Titles stay on: they run once per chat.
+      # Extra model calls after each reply. thoth would answer them from the docs. Without a
+      # generated title, a chat is named after its first question.
+      ENABLE_TITLE_GENERATION: "false"
       ENABLE_TAGS_GENERATION: "false"
       ENABLE_FOLLOW_UP_GENERATION: "false"
       # Don't offer the model Open WebUI's own tools. thoth brings its own in Phase 5.

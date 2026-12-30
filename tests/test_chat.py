@@ -5,18 +5,14 @@ from collections.abc import Callable
 
 import httpx2
 import pytest
+from fakes import app_with
 from fastapi.testclient import TestClient
-
-from thoth.config import Settings
-from thoth.main import create_app
 
 HELLO = {"model": "thoth", "messages": [{"role": "user", "content": "hi"}]}
 
 
 def client_with_gateway(handler: Callable[[httpx2.Request], httpx2.Response]) -> TestClient:
-    settings = Settings(_env_file=None, gateway_url="http://gateway/v1", gateway_api_key="sk-test")
-    http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
-    return TestClient(create_app(settings, http_client))
+    return TestClient(app_with(handler))
 
 
 def unused_gateway(request: httpx2.Request) -> httpx2.Response:
@@ -65,7 +61,9 @@ def test_chat_forwards_the_request_and_returns_the_reply():
     [request] = seen
     assert str(request.url) == "http://gateway/v1/chat/completions"
     assert request.headers["authorization"] == "Bearer sk-test"
-    assert json.loads(request.content) == HELLO | options | {"model": "chat-default"}
+    sent = json.loads(request.content)
+    assert sent.pop("messages")[-1]["content"].endswith("Question: hi")
+    assert sent == options | {"model": "chat-default"}
 
 
 def test_listed_model_is_the_one_chat_accepts():
@@ -82,6 +80,7 @@ def test_listed_model_is_the_one_chat_accepts():
         (HELLO | {"model": "chat-default"}, 404, "model"),
         (HELLO | {"messages": []}, 400, "messages"),
         ({"model": "thoth"}, 400, "messages"),
+        (HELLO | {"messages": [{"role": "system", "content": "hi"}]}, 400, "messages"),
     ],
 )
 def test_bad_requests_get_openai_errors_without_calling_the_gateway(body, status, param):

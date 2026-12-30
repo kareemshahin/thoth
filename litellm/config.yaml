@@ -9,6 +9,8 @@ model_list:
       model: ollama_chat/qwen3:8b
       api_base: os.environ/OLLAMA_API_BASE
       keep_alive: 10m # keep the model loaded between requests
+      # Room for the docs, the conversation, and the reply. Ollama silently cuts what doesn't fit.
+      num_ctx: 16384
       reasoning_effort: none # skip qwen3's thinking, for faster replies; requests can override it
     model_info:
       supports_function_calling: true

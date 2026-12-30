@@ -4,7 +4,7 @@ import asyncio
 import json
 import logging
 import time
-from collections.abc import AsyncIterator, Coroutine
+from collections.abc import AsyncIterator, Callable, Coroutine
 from typing import Any
 
 import openai
@@ -77,6 +77,7 @@ class ChatStream(StreamingResponse):
         first: ChatCompletionChunk,
         *,
         model: str,
+        ending: Callable[[str], str],
         include_usage: bool,
         started: float,
     ):
@@ -84,6 +85,8 @@ class ChatStream(StreamingResponse):
         headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
         super().__init__(self.events(first), headers=headers)
         self.stream, self.model, self.include_usage = stream, model, include_usage
+        self.ending = ending  # given the whole reply, returns text to add to the end of it
+        self.text = ""
         self.started, self.first_at = started, time.perf_counter()
         self.pieces = 0  # chunks of the reply itself, not counting the finish and usage chunks
         self.tokens: int | None = None
@@ -94,7 +97,12 @@ class ChatStream(StreamingResponse):
         finished = False
         try:
             while chunk is not None:
-                if any(getattr(choice, "finish_reason", None) for choice in chunk.choices or []):
+                choice = chunk.choices[0] if chunk.choices else None
+                self.text += getattr(getattr(choice, "delta", None), "content", None) or ""
+                if getattr(choice, "finish_reason", None):
+                    # Goes out before the finish, because some clients stop reading there.
+                    if not finished and (extra := self.ending(self.text)):
+                        yield self.event(_with_text(chunk, extra))
                     finished = True
                 elif chunk.choices:
                     self.pieces += 1
@@ -102,8 +110,7 @@ class ChatStream(StreamingResponse):
                     self.tokens = chunk.usage.completion_tokens
                 # The usage chunk has no choices. thoth always asks for it; the caller may not have.
                 if chunk.choices or self.include_usage:
-                    chunk.model = self.model
-                    yield f"data: {chunk.model_dump_json(exclude_unset=True)}\n\n"
+                    yield self.event(chunk)
                 chunk = await next_chunk(self.stream)
             if not finished:
                 raise ValueError("the stream ended without a finish_reason")
@@ -116,6 +123,10 @@ class ChatStream(StreamingResponse):
             self.outcome = "done"
             yield "data: [DONE]\n\n"
 
+    def event(self, chunk: ChatCompletionChunk) -> str:
+        chunk.model = self.model
+        return f"data: {chunk.model_dump_json(exclude_unset=True)}\n\n"
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
@@ -125,6 +136,13 @@ class ChatStream(StreamingResponse):
             # A reply that came in one piece was generated before first_at, so it has no speed.
             speed = self.pieces > 1
             log_timing(self.outcome, self.started, self.tokens, self.first_at, speed=speed)
+
+
+def _with_text(like: ChatCompletionChunk, text: str) -> ChatCompletionChunk:
+    """A chunk of the same reply that only carries text."""
+    choice = {"index": 0, "delta": {"content": text}, "finish_reason": None}
+    fields = {"id": like.id, "created": like.created, "object": like.object, "model": like.model}
+    return ChatCompletionChunk.model_validate(fields | {"choices": [choice]})
 
 
 def log_timing(
