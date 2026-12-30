@@ -6,7 +6,7 @@ EMBED_MODEL ?= nomic-embed-text
 GATEWAY ?= http://localhost:4000
 LITELLM_MASTER_KEY ?= sk-thoth-dev
 
-.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check
+.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check psql
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -38,7 +38,7 @@ models: ## Pull the Ollama models (Ollama runs on the host)
 	ollama pull $(CHAT_MODEL)
 	ollama pull $(EMBED_MODEL)
 
-up: ## Start the stack (LiteLLM gateway, thoth, and Open WebUI) in the background
+up: ## Start the stack (LiteLLM gateway, thoth, Postgres, and Open WebUI) in the background
 	docker compose up -d --build --wait
 
 down: ## Stop the stack
@@ -56,3 +56,6 @@ gateway-check: ## Send one chat and one embedding request through the gateway
 	  -H "Content-Type: application/json" \
 	  -d '{"model": "embed-default", "input": "hello"}' | head -c 200
 	@echo
+
+psql: ## Open a SQL prompt on the database
+	docker compose exec postgres psql -U thoth

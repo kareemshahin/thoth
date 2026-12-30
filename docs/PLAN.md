@@ -178,10 +178,15 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.3 | OpenAI-compatible chat endpoint | ✅ | [#4](https://github.com/kareemshahin/thoth/pull/4) |
 | 1.4 | Streaming, in depth | ✅ | [#5](https://github.com/kareemshahin/thoth/pull/5) |
 | 1.5 | Open WebUI | ✅ | [#6](https://github.com/kareemshahin/thoth/pull/6) |
-| 2.x–7.x | See phases above | ⬜ | |
+| 2.1 | Postgres + pgvector | 🟡 | (this PR) |
+| 2.2 | Sample corpus: Platform Engineering | ⬜ | |
+| 2.3 | Ingestion pipeline | ⬜ | |
+| 2.4 | Grounded answers with citations | ⬜ | |
+| 2.5 | Retrieval debug endpoint | ⬜ | |
+| 3.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 1 is done. Phase 2 (basic RAG) is next.
-**Next up:** PR 2.1 (Postgres + pgvector), the start of Phase 2.
+**Current focus:** Phase 2 (basic RAG).
+**Next up:** PR 2.2 (Platform Engineering sample docs).
 
 ## Decision log
 
@@ -204,6 +209,7 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 13 | 2026-12-28 | Open WebUI is only a chat window: no login, its built-in tools and most background model calls are off, and its settings come from `compose.yaml` | Its defaults; the full image instead of `-slim` | By default it sent 32 tool definitions (about 43 KB) with a one-line message, which is slow on a local model and competes with thoth's own tools in Phase 5. RAG and tools belong in thoth, so the bundled models in the full image aren't needed. Revisit login when team access matters (Phase 3) |
 | 14 | 2026-12-30 | One thoth instance per team, each with its own config and database. Replaces the team profiles in decision 2 | One service for many teams, with a `team_id` on every chunk | Simpler code, and separate databases keep teams' data apart without filtering every query. It also suits Kubernetes: one Helm install per team. We give up answers across teams, cheap scaling to hundreds of teams, and learning tenant isolation in a shared database |
 | 15 | 2026-12-30 | Store chunks with LlamaIndex's `PGVectorStore` | Our own tables and SQL, with Alembic migrations | Less code, with search, metadata filters, and hybrid search included. Our own tables mainly helped keep teams apart, which decision 14 makes unnecessary. Easy to reverse, because the table can be rebuilt from the docs |
+| 16 | 2026-12-30 | No vector index: compare every chunk (exact search) with cosine distance | HNSW; IVFFlat | One team's docs are likely hundreds to a few thousand chunks. At 5,000, exact search took about 5 ms and never misses a match, while the model takes seconds. Beyond roughly 50,000 (about 110 ms), use HNSW, which found 98% of the best matches in about 1 ms. Measured on made-up data; the full results and script are in the [PR 2.1 description](https://github.com/kareemshahin/thoth/pull/9) |
 
 ## Open questions
 
@@ -220,5 +226,6 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.3 adds `/v1/models` and non-streaming `/v1/chat/completions` (`src/thoth/chat.py`), with OpenAI-shaped errors (`src/thoth/errors.py`). Tests fake only the gateway's HTTP responses. There's no authentication on thoth yet, so Compose binds its ports to `127.0.0.1`.
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
+- PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.
