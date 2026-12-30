@@ -178,15 +178,15 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.3 | OpenAI-compatible chat endpoint | ✅ | [#4](https://github.com/kareemshahin/thoth/pull/4) |
 | 1.4 | Streaming, in depth | ✅ | [#5](https://github.com/kareemshahin/thoth/pull/5) |
 | 1.5 | Open WebUI | ✅ | [#6](https://github.com/kareemshahin/thoth/pull/6) |
-| 2.1 | Postgres + pgvector | 🟡 | (this PR) |
-| 2.2 | Sample corpus: Platform Engineering | ⬜ | |
+| 2.1 | Postgres + pgvector | ✅ | [#9](https://github.com/kareemshahin/thoth/pull/9) |
+| 2.2 | Sample corpus: Platform Engineering | 🟡 | (this PR) |
 | 2.3 | Ingestion pipeline | ⬜ | |
 | 2.4 | Grounded answers with citations | ⬜ | |
 | 2.5 | Retrieval debug endpoint | ⬜ | |
 | 3.x–7.x | See phases above | ⬜ | |
 
 **Current focus:** Phase 2 (basic RAG).
-**Next up:** PR 2.2 (Platform Engineering sample docs).
+**Next up:** PR 2.3 (ingestion pipeline).
 
 ## Decision log
 
@@ -213,7 +213,6 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 
 ## Open questions
 
-- **Fictional company name** for the sample docs. Placeholder: "Acme".
 - **Domain for the second team (`team-x`).** Decide at the start of Phase 3.
 
 ## Session handoff notes
@@ -227,5 +226,6 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
+- PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and 12 test questions with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.
