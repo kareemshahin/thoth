@@ -2,7 +2,7 @@
 
 A configurable, agentic support bot that becomes an expert in any team's domain via RAG.
 
-Each team runs **its own instance**: the same image, pointed at that team's docs and config, with its own database. Teams never share data, and one team's setup can't affect another's. Platform Engineering is the first example.
+Each team runs **its own instance**: the same image, pointed at that team's docs and config, with its own database. Teams never share data, and one team's setup can't affect another's. [Platform Engineering](examples/platform-engineering/README.md) is the first example.
 
 > Named after Thoth, the Egyptian god of knowledge and writing.
 
