@@ -2,7 +2,7 @@
 
 A configurable, agentic support bot that becomes an expert in any team's domain via RAG.
 
-One engine serves many **team profiles**. Each profile (say, Platform Engineering or another team) brings its own knowledge base, system prompt, tools, and escalation rules. In the chat UI, each profile shows up as its own "model".
+Each team runs **its own instance**: the same image, pointed at that team's docs and config, with its own database. Teams never share data, and one team's setup can't affect another's. Platform Engineering is the first example.
 
 > Named after Thoth, the Egyptian god of knowledge and writing.
 
@@ -111,7 +111,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 0. Plan ✅
 1. Core chat service with streaming ✅
 2. Basic RAG with citations
-3. Multi-team profiles and tenant isolation
+3. Configurable for any team, proven with a second one
 4. Observability and eval baseline
 5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)

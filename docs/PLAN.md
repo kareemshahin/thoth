@@ -4,7 +4,7 @@
 
 ## Goal
 
-Build **thoth**, a configurable, agentic support bot that becomes an expert in any team's domain through RAG. It's one engine serving many **team profiles** (e.g. Platform Engineering, plus a second team, `team-x`). Each profile has its own knowledge base, system prompt, tools, and escalation rules.
+Build **thoth**, a configurable, agentic support bot that becomes an expert in any team's domain through RAG. Each team runs **its own instance**: the same image with that team's docs, system prompt, tools, and escalation rules, and its own database. The first test case is Platform Engineering. A second team (`team-x`) proves that nothing is tied to the first.
 
 This is also a **learning project**. The point is to understand the architecture and the open source tooling that's common in industry, so each step lands as a small, reviewable PR with a walkthrough and reading links.
 
@@ -18,16 +18,18 @@ This is also a **learning project**. The point is to understand the architecture
 - This file is updated as phases progress.
 - Claude writes the code and the maintainer reviews. The focus is architecture and tooling tradeoffs, not LLM basics.
 - **Keep code simple.** Prefer the obvious approach and the fewest moving parts. No abstractions until there's a second real use for them.
-- **Test what matters.** Strong functional, integration, and end-to-end tests that exercise real behavior (the API contract, streaming, retrieval, tenant isolation, agent flows) beat a pile of small unit tests. Add a unit test only for logic that's tricky on its own. Don't bloat the codebase with tests.
+- **Test what matters.** Strong functional, integration, and end-to-end tests that exercise real behavior (the API contract, streaming, retrieval, agent flows) beat a pile of small unit tests. Add a unit test only for logic that's tricky on its own. Don't bloat the codebase with tests.
 - Keep personal details out of the repo, PRs, and commits. No names, and no specifics about anyone's machine or setup.
 - Streaming gets real depth (see [Streaming thread](#the-streaming-thread)). Building chat UIs does not.
+- **Nothing team-specific in thoth's code.** A team's docs, prompt, and settings live in its own folder (`examples/<team>/` for the samples), and real teams keep theirs outside this repo. Adding a team must never need a code change (see decision 14).
 - **Streaming stays a thin layer at the edge.** RAG and agent code produce an answer without knowing how it's delivered, and every feature also works without streaming (see decision 12).
 
 ## Target architecture
 
 The [diagram in the README](../README.md#architecture) shows the main components, and which ones are built so far. What it leaves out:
 
-- **Inside thoth:** a team profile resolver reads `teams/*.yaml`, a LangGraph agent calls MCP tool servers (per team), and LlamaIndex handles retrieval from Postgres. Each team shows up as a model in `/v1/models`.
+- **Inside thoth:** one team config file sets the name, prompt, and search settings. A LangGraph agent calls the team's MCP tool servers, and LlamaIndex handles retrieval from Postgres.
+- **Several teams:** each has its own thoth and database. They can share LiteLLM, Ollama, and even one Open WebUI, where each instance shows up as its own model.
 - **Protocol:** clients talk to thoth, and thoth talks to LiteLLM, over the OpenAI protocol. Replies stream over SSE.
 - **Cross-cutting:** Langfuse (traces, prompt versions, scores), fed by both thoth and LiteLLM, and Ragas (offline evals).
 - **Runtime:** Docker Compose, then local Kubernetes (kind/k3d + Helm) in Phase 7.
@@ -36,12 +38,13 @@ The [diagram in the README](../README.md#architecture) shows the main components
 
 | Choice | Why | Tradeoff to keep an eye on |
 |---|---|---|
-| **thoth speaks the OpenAI Chat Completions protocol** | Open WebUI, Slack bridges, eval tools, and SDKs all speak it, so the UI is free. Each team profile shows up as a "model" (`thoth-platform`, `thoth-team-x`) so tenancy maps neatly onto model selection. | We bend agent output (steps, citations, tool calls) into a protocol designed for plain chat. Phase 5 deals with this directly. |
+| **thoth speaks the OpenAI Chat Completions protocol** | Open WebUI, Slack bridges, eval tools, and SDKs all speak it, so the UI is free. Each instance shows up as a "model" with its own name, so one chat window can offer several teams' bots. | We bend agent output (steps, citations, tool calls) into a protocol designed for plain chat. Phase 5 deals with this directly. |
 | **LiteLLM Proxy as a separate gateway**, not just the Python library | It's the industry pattern: one place for model aliases, retries and fallbacks, rate limits, virtual keys, cost tracking, and Langfuse callbacks. thoth only knows model *aliases* (`chat-default`, `embed-default`). | One more hop and one more container. We could embed `litellm` as a library instead. We'll compare the two in PR 1.2. |
 | **Ollama for all models** | Local, free, private. It has an OpenAI-compatible API and serves embedding models too. | Small local models are weaker at tool calling and at acting as eval judges. Model choice is tracked in the decision log. |
 | **LlamaIndex for ingestion and retrieval; LangGraph for orchestration** | Each is the strongest at its own job. LlamaIndex has the best loaders, chunkers, and retrievers. LangGraph gives explicit, checkpointed state machines. Retrieval becomes a *tool* the graph calls. | The two overlap (both have agents and both have RAG). We draw a hard line and explain it rather than mixing them. |
-| **Postgres + pgvector** (one DB for vectors, metadata, full-text search, and agent checkpoints) | Fewer moving parts. Hybrid search can use built-in `tsvector`. Tenancy is just SQL. Operationally boring is good. | At very large scale, a dedicated vector DB (Qdrant, Weaviate) wins on filtered ANN. We'll look at pgvector's filtered-search behavior in Phase 3. |
-| **Team profiles as YAML in the repo** | Easy to review, diff, and roll back (GitOps-friendly). In Phase 7 they become ConfigMaps. | No runtime admin UI. That's fine for now. |
+| **Postgres + pgvector** (one DB for vectors, metadata, full-text search, and agent checkpoints) | Fewer moving parts. LlamaIndex's `PGVectorStore` creates the table and supports hybrid search through built-in `tsvector`. Operationally boring is good. | At very large scale, a dedicated vector DB (Qdrant, Weaviate) is faster. A single team's docs are unlikely to get there. |
+| **One instance per team** | The code stays simple, and separate databases keep teams' data apart. Each team can choose its own settings and upgrade when it likes. | Every team runs and upgrades its own copy, and no bot can answer across teams. Fine for a handful of teams, less so for hundreds. |
+| **Team config as a YAML file** | Easy to review, diff, and roll back (GitOps-friendly). In Phase 7 it becomes a ConfigMap. | No runtime admin UI. That's fine for now. |
 | **Observability before agents** | Debugging an agent loop without traces is guesswork. Langfuse and a baseline eval go in *before* LangGraph, so we can measure whether "agentic" actually helps. | Langfuse v3 self-hosted is heavy (Postgres, ClickHouse, Redis, S3/MinIO), so it runs as an optional Compose profile. |
 
 ### Model choices (initial, revisit in PR 1.2)
@@ -90,42 +93,41 @@ Each phase ends with something that works end to end. Each numbered item is one 
   *Learn:* how Open WebUI's connections, model list, and auth work, and what it does for us for free.
   *Read:* [Open WebUI docs](https://docs.openwebui.com/)
 
-### Phase 2: Basic RAG (single team)
+### Phase 2: Basic RAG
 
 *Outcome:* the Platform Eng bot answers from its own docs, with citations.
 
-- **2.1 Postgres + pgvector.** Add it to Compose, with init and migrations, and a look at HNSW vs IVFFlat and distance metrics.
+- **2.1 Postgres + pgvector.** Add it to Compose. LlamaIndex's `PGVectorStore` creates its own table, so there are no migrations to manage. Compares exact search, HNSW, and IVFFlat on synthetic data to see when an index starts to pay off, and covers distance metrics.
   *Read:* [pgvector README](https://github.com/pgvector/pgvector)
-- **2.2 Sample corpus: Platform Engineering.** A fictional company's platform docs: runbooks, on-call guides, a deploy pipeline overview, Kubernetes conventions, and incident postmortems. They're written to include tricky cases (near-duplicate pages, outdated vs current versions, and answers that need two documents).
+- **2.2 Sample corpus: Platform Engineering.** Lives in `examples/platform-engineering/`. A fictional company's platform docs: runbooks, on-call guides, a deploy pipeline overview, Kubernetes conventions, and incident postmortems. They're written to include tricky cases (near-duplicate pages, outdated vs current versions, and answers that need two documents).
   *Learn:* why the test corpus shapes everything downstream.
 - **2.3 Ingestion pipeline.** A `thoth ingest` CLI built on LlamaIndex `IngestionPipeline`: load Markdown, chunk with a heading-aware splitter, embed through LiteLLM, and upsert into `PGVectorStore`. It's idempotent (docs are re-ingested only when their hash changes).
-  *Learn:* chunking strategy tradeoffs, metadata design (which becomes the tenancy key later), and embedding dimension and cost.
+  *Learn:* chunking strategy tradeoffs, metadata design, and embedding dimension and cost.
   *Read:* [LlamaIndex ingestion pipeline](https://developers.llamaindex.ai/python/framework/module_guides/loading/ingestion_pipeline/), [Node parsers](https://developers.llamaindex.ai/python/framework/module_guides/loading/node_parsers/), [Postgres vector store](https://developers.llamaindex.ai/python/framework/integrations/vector_stores/postgres/)
 - **2.4 Retrieval and grounded answers with citations.** Retrieve top-k, build a grounded prompt, stream the answer, and attach the sources. Also covers "I don't know" behavior when retrieval is weak.
   *Learn:* prompt assembly, context budgeting, and citation strategies.
 - **2.5 Retrieval debug endpoint.** `/debug/retrieve` returns the chunks and scores for a query. Retrieval quality is the main lever, so we need to be able to see it.
 
-### Phase 3: Multi-team configuration
+### Phase 3: Make it configurable
 
-*Outcome:* two personas (Platform Eng and `team-x`), with no data leakage between them.
+*Outcome:* a second team gets its own bot by writing a config file and pointing thoth at its docs, with no code changes.
 
-- **3.1 Team profile schema.** `teams/*.yaml` validated by Pydantic: id, display name, system prompt, tone, collections, retrieval params, model alias, and escalation rules. Each profile becomes a model in `/v1/models`.
+- **3.1 Team config.** One YAML file validated by Pydantic: display name, model name, system prompt, tone, search settings, model alias, and escalation rules. A bad config stops thoth at startup with a clear message.
   *Learn:* config-as-code and how far prompt steering goes vs retrieval grounding.
-- **3.2 Tenant isolation.** A `team_id` on every chunk, enforced at the retrieval layer (never left to the caller), plus tests that prove no cross-team retrieval. Covers pgvector filtered-search pitfalls (HNSW plus `WHERE` recall loss, iterative index scans, and partial indexes).
-  *Read:* [pgvector filtering](https://github.com/pgvector/pgvector#filtering)
-- **3.3 Sample corpus and profile: `team-x`.** A second team with a clearly different domain from Platform Eng, so isolation and persona differences are easy to see. We pick the domain at the start of Phase 3.
-- **3.4 Per-team ingestion.** `thoth ingest --team team-x`, plus a manifest that lists each team's sources.
+- **3.2 A second team: `team-x`.** Its own folder with a config and docs from a clearly different domain, running as a second instance next to the first. The two share the gateway and one Open WebUI, but not a database. We pick the domain at the start of Phase 3.
+  *Learn:* running several copies of one image, what is safe to share, and where Platform Engineering assumptions slipped into the code.
+- **3.3 Bring your own team.** A short guide for running thoth on your own docs, which can live outside this repo, plus a starter folder to copy.
 
 ### Phase 4: Observability and evals (baseline)
 
-*Outcome:* every request is traced, and each team has a measurable quality baseline before we add agents.
+*Outcome:* every request is traced, and there is a measurable quality baseline before we add agents.
 
-- **4.1 Langfuse.** Self-hosted as a Compose profile. Traces come from LiteLLM callbacks and LlamaIndex instrumentation, tagged with team, session, and user.
+- **4.1 Langfuse.** Self-hosted as a Compose profile. Traces come from LiteLLM callbacks and LlamaIndex instrumentation, tagged with instance, session, and user.
   *Learn:* trace and span design for LLM apps, and what to capture vs redact.
   *Read:* [Langfuse docs](https://langfuse.com/docs), [Self-hosting](https://langfuse.com/self-hosting), [LiteLLM ↔ Langfuse](https://docs.litellm.ai/docs/observability/langfuse_integration)
-- **4.2 Golden datasets and Ragas.** A small question/answer/context set per team, and `make eval` running Ragas metrics (faithfulness, answer relevancy, context precision and recall) with results pushed to Langfuse. Also covers the limits of a small local judge model.
+- **4.2 Golden datasets and Ragas.** A small question/answer/context set for each sample team, kept in its folder, and `make eval` running Ragas metrics (faithfulness, answer relevancy, context precision and recall) with results pushed to Langfuse. Also covers the limits of a small local judge model.
   *Read:* [Ragas docs](https://docs.ragas.io/)
-- **4.3 Prompt management (optional).** Move team prompts into Langfuse prompt management vs keeping them in YAML, and compare the two.
+- **4.3 Prompt management (optional).** Move the prompt into Langfuse prompt management vs keeping it in YAML, and compare the two.
 
 ### Phase 5: Make it agentic
 
@@ -135,13 +137,13 @@ Each phase ends with something that works end to end. Each numbered item is one 
   *Read:* [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview), [Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
 - **5.2 Routing and clarification.** A router node chooses between answering directly, retrieving, or asking a clarifying question, and query rewriting runs before retrieval.
   *Learn:* conditional edges, state design, and loop limits.
-- **5.3 Tools.** Team-specific tools against small mock services: service status lookup (Platform), a domain lookup for `team-x`, and ticket creation (shared). Ticket creation uses a **human-in-the-loop interrupt** for approval.
+- **5.3 Tools.** Tools against small mock services: service status lookup (Platform), a domain lookup for `team-x`, and ticket creation (shared). Ticket creation uses a **human-in-the-loop interrupt** for approval.
   *Read:* [LangGraph interrupts / human-in-the-loop](https://docs.langchain.com/oss/python/langgraph/interrupts)
-- **5.4 MCP.** Move the tools into MCP servers (one per team) so teams can plug in their own. thoth acts as an MCP client, and each team profile declares its MCP servers.
+- **5.4 MCP.** Move the tools into MCP servers (one per team) so teams can plug in their own. thoth acts as an MCP client, and each team's config declares its MCP servers.
   *Read:* [Model Context Protocol](https://modelcontextprotocol.io/), [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk), [langchain-mcp-adapters](https://github.com/langchain-ai/langchain-mcp-adapters)
 - **5.5 Streaming agent events.** Tokens plus step and tool events through the OpenAI-compatible stream, surfaced in Open WebUI. *(See [Streaming thread](#the-streaming-thread).)*
   *Read:* [LangGraph streaming](https://docs.langchain.com/oss/python/langgraph/streaming)
-- **5.6 Escalation and agent evals.** Handoff rules from the team profile, plus evals for tool-selection accuracy and agent trajectories.
+- **5.6 Escalation and agent evals.** Handoff rules from the team config, plus evals for tool-selection accuracy and agent trajectories.
 
 ### Phase 6: Retrieval quality and production hardening
 
@@ -153,11 +155,11 @@ Each phase ends with something that works end to end. Each numbered item is one 
 
 ### Phase 7: Local Kubernetes
 
-*Outcome:* the whole stack runs on a local cluster, deployed declaratively.
+*Outcome:* the whole stack runs on a local cluster, deployed declaratively, with one Helm install per team.
 
 - **7.1 Cluster choice.** kind vs k3d vs minikube, a local registry, and how pods reach Ollama (host vs in-cluster).
   *Read:* [kind](https://kind.sigs.k8s.io/), [k3d](https://k3d.io/)
-- **7.2 Helm chart for thoth.** Deployment, Service, ConfigMaps for team profiles, Secrets, and probes.
+- **7.2 Helm chart for thoth.** Deployment, Service, a ConfigMap for the team config, Secrets, and probes. Each team is one install of the chart.
   *Read:* [Helm docs](https://helm.sh/docs/)
 - **7.3 Dependencies.** Postgres via CloudNativePG, plus the upstream Helm charts for LiteLLM, Open WebUI, and Langfuse.
   *Read:* [CloudNativePG](https://cloudnative-pg.io/documentation/current/)
@@ -200,6 +202,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 11 | 2026-12-28 | Thinking is off by default (`reasoning_effort: none` on `chat-default`) | qwen3's default (on) | Clearly faster in testing, and a streamed answer would otherwise start with a long pause. Requests can turn it on. Revisit for agents (Phase 5) |
 | 12 | 2026-12-28 | Support streaming, but only as a thin layer at the API edge | No streaming; streaming built into the RAG and agent code | Open WebUI streams by default and local models are slow, so it's worth having. Clients like a Slack bot may not use it, so it must be easy to ignore or remove. How much live agent progress to stream is decided in Phase 5 |
 | 13 | 2026-12-28 | Open WebUI is only a chat window: no login, its built-in tools and most background model calls are off, and its settings come from `compose.yaml` | Its defaults; the full image instead of `-slim` | By default it sent 32 tool definitions (about 43 KB) with a one-line message, which is slow on a local model and competes with thoth's own tools in Phase 5. RAG and tools belong in thoth, so the bundled models in the full image aren't needed. Revisit login when team access matters (Phase 3) |
+| 14 | 2026-12-30 | One thoth instance per team, each with its own config and database. Replaces the team profiles in decision 2 | One service for many teams, with a `team_id` on every chunk | Simpler code, and separate databases keep teams' data apart without filtering every query. It also suits Kubernetes: one Helm install per team. We give up answers across teams, cheap scaling to hundreds of teams, and learning tenant isolation in a shared database |
+| 15 | 2026-12-30 | Store chunks with LlamaIndex's `PGVectorStore` | Our own tables and SQL, with Alembic migrations | Less code, with search, metadata filters, and hybrid search included. Our own tables mainly helped keep teams apart, which decision 14 makes unnecessary. Easy to reverse, because the table can be rebuilt from the docs |
 
 ## Open questions
 
@@ -216,4 +220,5 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.3 adds `/v1/models` and non-streaming `/v1/chat/completions` (`src/thoth/chat.py`), with OpenAI-shaped errors (`src/thoth/errors.py`). Tests fake only the gateway's HTTP responses. There's no authentication on thoth yet, so Compose binds its ports to `127.0.0.1`.
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
+- The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.
