@@ -26,12 +26,15 @@ services:
       THOTH_ENVIRONMENT: compose
       THOTH_GATEWAY_URL: http://litellm:4000/v1
       THOTH_GATEWAY_API_KEY: ${LITELLM_MASTER_KEY:-sk-thoth-dev}
+      THOTH_DATABASE_URL: postgresql://thoth:${POSTGRES_PASSWORD:-thoth-dev}@postgres:5432/thoth
       # No value: passed through from the shell or .env when set there.
       THOTH_GATEWAY_TIMEOUT:
       THOTH_CHAT_MODEL:
       THOTH_LOG_LEVEL:
     depends_on:
       litellm:
+        condition: service_healthy
+      postgres:
         condition: service_healthy
     ports:
       - "127.0.0.1:8000:8000" # no authentication yet, so local only

@@ -181,9 +181,9 @@ Each phase ends with something that works end to end. Each numbered item is one 
 | 1.5 | Open WebUI | ✅ | [#6](https://github.com/kareemshahin/thoth/pull/6) |
 | 2.1 | Postgres + pgvector | ✅ | [#9](https://github.com/kareemshahin/thoth/pull/9) |
 | 2.2 | Sample corpus: Platform Engineering | ✅ | [#10](https://github.com/kareemshahin/thoth/pull/10) |
-| 2.3 | Ingestion pipeline | 🟡 | (this PR) |
+| 2.3 | Ingestion pipeline | ✅ | [#11](https://github.com/kareemshahin/thoth/pull/11) |
+| 2.5 | Retrieval debug endpoint (built before 2.4) | 🟡 | (this PR) |
 | 2.4 | Grounded answers with citations | ⬜ | |
-| 2.5 | Retrieval debug endpoint | ⬜ | |
 | 3.x–7.x | See phases above | ⬜ | |
 
 **Current focus:** Phase 2 (basic RAG).
@@ -230,6 +230,7 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
 - PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and 12 test questions with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
-- PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: `, so questions in PR 2.4 need `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
+- PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: ` and questions get `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
+- PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.

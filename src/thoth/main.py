@@ -7,9 +7,10 @@ import httpx2
 from fastapi import FastAPI
 from openai import AsyncOpenAI
 
-from thoth import chat
+from thoth import chat, debug
 from thoth.config import Settings
 from thoth.errors import add_error_handlers
+from thoth.retrieval import Retriever
 
 
 def create_app(
@@ -30,17 +31,21 @@ def create_app(
         max_retries=0,  # retry policy belongs to the gateway
         http_client=http_client,
     )
+    retriever = Retriever(settings, gateway)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with gateway:
             yield
+        await retriever.close()
 
     app = FastAPI(title="thoth", version=version("thoth"), lifespan=lifespan)
     app.state.settings = settings
     app.state.gateway = gateway
+    app.state.retriever = retriever
     add_error_handlers(app)
     app.include_router(chat.router)
+    app.include_router(debug.router)
 
     @app.get("/healthz")
     async def healthz() -> dict[str, str]:

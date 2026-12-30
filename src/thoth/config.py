@@ -16,7 +16,8 @@ class Settings(BaseSettings):
     gateway_timeout: float = 310  # seconds of silence; just over the gateway's own limit
     chat_model: str = "chat-default"
     embed_model: str = "embed-default"
-    # nomic-embed-text expects every text to say what it's for. Other models may want this empty.
+    # nomic-embed-text expects every text to say what it's for. Other models may want these empty.
     embed_document_prefix: str = "search_document: "
+    embed_query_prefix: str = "search_query: "
 
     database_url: SecretStr = SecretStr("postgresql://thoth:thoth-dev@localhost:5432/thoth")

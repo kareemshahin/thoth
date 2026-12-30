@@ -2035,6 +2035,7 @@ name = "thoth"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "asyncpg" },
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "llama-index-core" },
@@ -2053,6 +2054,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "asyncpg", specifier = ">=0.32" },
     { name = "fastapi", specifier = ">=0.168" },
     { name = "httpx2", specifier = ">=2.18" },
     { name = "llama-index-core", specifier = ">=0.14" },

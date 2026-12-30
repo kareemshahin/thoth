@@ -8,7 +8,7 @@ Each team runs **its own instance**: the same image, pointed at that team's docs
 
 ## Status
 
-🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It can load a team's docs into its database, but doesn't use them in answers yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It can load a team's docs into its database and search them, but doesn't use them in answers yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Architecture
 
@@ -29,10 +29,10 @@ flowchart LR
     ingest("<b>Ingestion</b><br/>LlamaIndex")
 
     webui --> thoth --> gateway --> ollama
+    thoth --> db
     slack -.-> thoth
     thoth -.-> agent
     thoth -.-> traces
-    thoth -.-> db
     ingest --> db
     ingest --> gateway
 
@@ -93,6 +93,16 @@ To see the chunks, run `make psql` and then:
 ```sql
 SELECT metadata_->>'path' AS page, text FROM data_chunks LIMIT 5;
 ```
+
+### Checking search
+
+`/debug/retrieve` shows which chunks thoth finds for a question, best match first, without a model writing an answer:
+
+```bash
+curl -G localhost:8000/debug/retrieve -d limit=3 --data-urlencode "q=How do I roll back a release?"
+```
+
+You can also open [localhost:8000/debug/retrieve?q=roll back a release](http://localhost:8000/debug/retrieve?q=roll%20back%20a%20release) in a browser. A score closer to 1 is a better match. When an answer is wrong, look here first: if the right chunk isn't listed, the problem is the search or the docs, not the model.
 
 ### Chat
 
