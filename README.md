@@ -22,7 +22,7 @@ flowchart LR
         gateway("<b>LiteLLM</b><br/>model gateway")
         db[("<b>Team docs</b><br/>Postgres + pgvector")]
         agent("<b>Agent and tools</b><br/>LangGraph + MCP")
-        traces("<b>Langfuse</b><br/>tracing")
+        traces("<b>Phoenix</b><br/>tracing")
     end
 
     ollama("<b>Ollama</b><br/>local models")
@@ -143,7 +143,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 | Agent orchestration | [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview), with tools over [MCP](https://modelcontextprotocol.io/) |
 | Vector store | Postgres + [pgvector](https://github.com/pgvector/pgvector) |
 | Chat UI | [Open WebUI](https://docs.openwebui.com/) |
-| Tracing | [Langfuse](https://langfuse.com/) |
+| Tracing | [Phoenix](https://github.com/Arize-ai/phoenix) |
 | Evals | [Ragas](https://docs.ragas.io/) |
 | Runtime | Docker Compose, then local Kubernetes |
 
