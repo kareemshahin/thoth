@@ -8,7 +8,7 @@ Each team runs **its own instance**: the same image, pointed at that team's docs
 
 ## Status
 
-🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It can load a team's docs into its database and search them, but doesn't use them in answers yet. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
+🚧 **Early days.** Right now thoth is a streaming chat API in front of a local model, with Open WebUI as the chat window. It answers questions from a team's docs, and lists the pages it used. The project is being built in small, reviewable PRs, phase by phase. See [docs/PLAN.md](docs/PLAN.md) for the full plan, current status, and decision log.
 
 ## Architecture
 
@@ -70,7 +70,7 @@ make gateway-check   # one chat and one embedding request through the gateway
 make down
 ```
 
-Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there.
+Model aliases (`chat-default`, `embed-default`) are defined in [litellm/config.yaml](litellm/config.yaml). Change the backing model there, then run `make down && make up`, because `make up` alone doesn't notice changes inside that file.
 
 ### Database
 
@@ -106,7 +106,11 @@ You can also open [localhost:8000/debug/retrieve?q=roll back a release](http://l
 
 ### Chat
 
-With the stack up, open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
+With the stack up and the [docs loaded](#loading-docs), open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
+
+thoth answers only from the loaded docs, and says so when they don't cover a question. Numbers like [1] show which page each fact came from, and thoth lists those pages under the answer. The model picks the numbers and can get them wrong, so check the page before running anything risky.
+
+thoth treats every loaded page as true, and may answer from an outdated one even if the page says it's deprecated. Keep the folder clean: delete or update old pages, then run `thoth ingest` again.
 
 ### API
 
@@ -143,7 +147,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 
 0. Plan ✅
 1. Core chat service with streaming ✅
-2. Basic RAG with citations
+2. Basic RAG with citations ✅
 3. Configurable for any team, proven with a second one
 4. Observability and eval baseline
 5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)

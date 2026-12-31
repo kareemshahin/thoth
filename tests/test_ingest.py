@@ -4,7 +4,7 @@ import json
 
 import openai
 import pytest
-from fakes import Gateway, vector
+from fakes import FakeEmbeddings, vector
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -84,7 +84,7 @@ def test_rerunning_only_processes_what_changed(tmp_path, settings):
     # More chunks than fit in one embedding request.
     (tmp_path / "long.md").write_text("\n\n".join(f"## Section {n}\n\nText." for n in range(70)))
 
-    first = ingest(tmp_path, settings, http_client=Gateway().client)
+    first = ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
     assert (first.added, first.chunks) == (4, 75)
 
     for chunk, embedding in sql(settings, "SELECT text, embedding::text FROM data_chunks"):
@@ -94,7 +94,7 @@ def test_rerunning_only_processes_what_changed(tmp_path, settings):
     (tmp_path / "deleted.md").unlink()
     (tmp_path / "new.md").write_text("# New")
 
-    gateway = Gateway()
+    gateway = FakeEmbeddings()
     second = ingest(tmp_path, settings, http_client=gateway.client)
     assert (second.added, second.changed, second.removed, second.unchanged) == (1, 1, 1, 2)
     assert gateway.texts == ["search_document: # Edited\n\nAfter.", "search_document: # New"]
@@ -108,15 +108,17 @@ def test_rerunning_only_processes_what_changed(tmp_path, settings):
 def test_a_failed_run_changes_nothing(tmp_path, settings):
     page = tmp_path / "page.md"
     page.write_text("# Page\n\nBefore.")
-    ingest(tmp_path, settings, http_client=Gateway().client)
+    ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
 
     page.write_text("# Page\n\nAfter.")
     for rebuild in (False, True):
         with pytest.raises(openai.InternalServerError):
-            ingest(tmp_path, settings, rebuild=rebuild, http_client=Gateway(down=True).client)
+            ingest(
+                tmp_path, settings, rebuild=rebuild, http_client=FakeEmbeddings(down=True).client
+            )
     page.unlink()
     with pytest.raises(ValueError, match="No Markdown pages"):
-        ingest(tmp_path, settings, http_client=Gateway().client)
+        ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
 
     assert stored(settings) == [("page.md", "# Page\n\nBefore.")]
 
@@ -125,16 +127,16 @@ def test_a_failed_run_changes_nothing(tmp_path, settings):
 def test_a_failed_save_keeps_the_old_chunks_and_the_next_run_recovers(tmp_path, settings, rebuild):
     page = tmp_path / "page.md"
     page.write_text("# Page\n\nBefore.")
-    ingest(tmp_path, settings, http_client=Gateway().client)
+    ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
 
     page.write_text("# Page\n\nAfter.\n\n## Section\n\nMore.")
     # The database refuses vectors of different sizes in one table.
-    mixed = Gateway(lambda sent: [1.0] * (5 if "Section" in sent else 3))
+    mixed = FakeEmbeddings(lambda sent: [1.0] * (5 if "Section" in sent else 3))
     with pytest.raises(SQLAlchemyError):
         ingest(tmp_path, settings, rebuild=rebuild, http_client=mixed.client)
     assert stored(settings) == [("page.md", "# Page\n\nBefore.")]
 
-    ingest(tmp_path, settings, rebuild=rebuild, http_client=Gateway().client)
+    ingest(tmp_path, settings, rebuild=rebuild, http_client=FakeEmbeddings().client)
     after = [("page.md", chunk) for chunk in split_page(page.read_text())]
     assert stored(settings) == after
 
@@ -144,16 +146,16 @@ def test_a_failed_save_keeps_the_old_chunks_and_the_next_run_recovers(tmp_path, 
         """INSERT INTO data_chunks (text, node_id, embedding, metadata_)
         VALUES ('old', 'old', '[1,1,1]', '{"path": "page.md", "page_hash": "old"}')""",
     )
-    ingest(tmp_path, settings, rebuild=rebuild, http_client=Gateway().client)
+    ingest(tmp_path, settings, rebuild=rebuild, http_client=FakeEmbeddings().client)
     assert stored(settings) == after
 
 
 def test_rebuild_processes_every_page_and_allows_a_different_vector_size(tmp_path, settings):
     (tmp_path / "page.md").write_text("# Page")
-    ingest(tmp_path, settings, http_client=Gateway().client)
+    ingest(tmp_path, settings, http_client=FakeEmbeddings().client)
 
     result = ingest(
-        tmp_path, settings, rebuild=True, http_client=Gateway(lambda _: [1.0] * 5).client
+        tmp_path, settings, rebuild=True, http_client=FakeEmbeddings(lambda _: [1.0] * 5).client
     )
 
     assert (result.changed, result.chunks) == (1, 1)

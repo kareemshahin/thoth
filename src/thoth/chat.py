@@ -10,7 +10,9 @@ from typing import Any
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_core import PydanticCustomError
+from starlette.datastructures import State
 
+from thoth.answers import Footer, add_sources, no_footer
 from thoth.errors import APIError, from_gateway
 from thoth.streaming import ChatStream, cancel_on_disconnect, first_chunk, log_timing
 
@@ -81,39 +83,53 @@ async def chat_completions(body: ChatRequest, request: Request) -> dict[str, Any
     if ignored := sorted(extra.keys() - FORWARDED):
         logger.debug("Ignoring unsupported fields: %s", ignored)
 
-    state = request.app.state
-    create = partial(
-        state.gateway.chat.completions.create,
-        model=state.settings.chat_model,
-        messages=body.messages,
-        extra_body={name: value for name, value in extra.items() if name in FORWARDED},
-    )
-    reply = _stream(create, body) if body.stream else _complete(create)
     try:
-        return await cancel_on_disconnect(request, reply)
+        return await cancel_on_disconnect(request, _answer(body, request.app.state))
     except ValueError as exc:  # the gateway's reply wasn't a chat completion
         raise from_gateway(exc) from exc
 
 
-async def _complete(create: Callable[..., Any]) -> dict[str, Any]:
+async def _answer(body: ChatRequest, state: State) -> dict[str, Any] | ChatStream:
     started = time.perf_counter()
+    messages, footer = await add_sources(body.messages, state.retriever)
+    options = {name: value for name, value in body.model_extra.items() if name in FORWARDED}
+    create = partial(
+        state.gateway.chat.completions.create,
+        model=state.settings.chat_model,
+        messages=messages,
+        extra_body=options,
+    )
+    if options.get("response_format") not in (None, {"type": "text"}):
+        # The caller wants JSON, which a list of sources would break.
+        footer = no_footer
+    if body.stream:
+        return await _stream(create, body, footer, started)
+    return await _complete(create, footer, started)
+
+
+async def _complete(create: Callable[..., Any], footer: Footer, started: float) -> dict[str, Any]:
     completion = await create()
     # The client doesn't validate replies, so this could be a string or an empty object.
     if not getattr(completion, "choices", None):
         raise ValueError("not a chat completion")
+    message = getattr(completion.choices[0], "message", None)
+    if isinstance(text := getattr(message, "content", None), str):
+        message.content = text + footer(text)
     log_timing("done", started, completion.usage.completion_tokens if completion.usage else None)
     # Report the model the caller asked for, not the gateway alias behind it.
     return completion.model_dump(mode="json", exclude_unset=True) | {"model": MODEL_ID}
 
 
-async def _stream(create: Callable[..., Any], body: ChatRequest) -> ChatStream:
-    started = time.perf_counter()
+async def _stream(
+    create: Callable[..., Any], body: ChatRequest, footer: Footer, started: float
+) -> ChatStream:
     # Always ask for usage: the timing log needs the token count.
     stream = await create(stream=True, stream_options={"include_usage": True})
     return ChatStream(
         stream,
         await first_chunk(stream),
         model=MODEL_ID,
+        footer=footer,
         include_usage=bool((body.stream_options or {}).get("include_usage")),
         started=started,
     )

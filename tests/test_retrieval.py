@@ -1,7 +1,7 @@
 """Search against a real Postgres, with only the gateway's HTTP responses faked."""
 
 import pytest
-from fakes import Gateway
+from fakes import FakeEmbeddings
 from fastapi.testclient import TestClient
 
 from thoth.config import Settings
@@ -18,9 +18,9 @@ def test_search_returns_the_closest_chunks_first(tmp_path, settings):
     (tmp_path / "redis.md").write_text("# Redis\n\nRestart it.")
     (tmp_path / "deploys.md").write_text("# Deploys\n\nNever on a Friday.")
     (tmp_path / "access.md").write_text("# Access\n\nAsk your manager, then deploy.")
-    ingest(tmp_path, settings, http_client=Gateway(by_topic).client)
+    ingest(tmp_path, settings, http_client=FakeEmbeddings(by_topic).client)
 
-    gateway = Gateway(by_topic)
+    gateway = FakeEmbeddings(by_topic)
     with TestClient(create_app(settings, gateway.async_client)) as client:
         resp = client.get("/debug/retrieve", params={"q": "How do I deploy?", "limit": 2})
 
@@ -38,13 +38,13 @@ def test_search_returns_the_closest_chunks_first(tmp_path, settings):
 
         # Switching to a model with another vector size doesn't need a restart.
         gateway.vector = lambda sent: [*by_topic(sent), 1.0]
-        ingest(tmp_path, settings, rebuild=True, http_client=Gateway(gateway.vector).client)
+        ingest(tmp_path, settings, rebuild=True, http_client=FakeEmbeddings(gateway.vector).client)
         resp = client.get("/debug/retrieve", params={"q": "redis"})
         assert [chunk["path"] for chunk in resp.json()["chunks"]][0] == "redis.md"
 
 
 def test_searching_before_any_docs_are_loaded_says_so(settings):
-    with TestClient(create_app(settings, Gateway().async_client)) as client:
+    with TestClient(create_app(settings, FakeEmbeddings().async_client)) as client:
         resp = client.get("/debug/retrieve", params={"q": "hi"})
 
     assert resp.status_code == 503
@@ -57,7 +57,7 @@ def test_searching_before_any_docs_are_loaded_says_so(settings):
 )
 def test_errors_have_the_same_shape_as_the_chat_api(params, status):
     unreachable = Settings(_env_file=None, database_url="postgresql://thoth:secret@localhost:1/x")
-    with TestClient(create_app(unreachable, Gateway().async_client)) as client:
+    with TestClient(create_app(unreachable, FakeEmbeddings().async_client)) as client:
         resp = client.get("/debug/retrieve", params=params)
 
     assert resp.status_code == status

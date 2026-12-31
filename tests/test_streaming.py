@@ -7,18 +7,11 @@ from collections.abc import AsyncIterator
 
 import httpx2
 import pytest
+from fakes import app_with
 from fastapi.testclient import TestClient
-
-from thoth.config import Settings
-from thoth.main import create_app
 
 STREAM = {"model": "thoth", "stream": True, "messages": [{"role": "user", "content": "hi"}]}
 SSE = {"Content-Type": "text/event-stream"}
-
-
-def app_with_gateway(handler):
-    settings = Settings(_env_file=None, gateway_url="http://gateway/v1", gateway_api_key="sk-test")
-    return create_app(settings, httpx2.AsyncClient(transport=httpx2.MockTransport(handler)))
 
 
 def chunk(text: str | None = None, **fields) -> dict:
@@ -48,7 +41,7 @@ def test_stream_relays_chunks_and_logs_timing(wants_usage, caplog):
         )
 
     options = {"stream_options": {"include_usage": True}} if wants_usage else {}
-    with TestClient(app_with_gateway(gateway)) as client:
+    with TestClient(app_with(gateway)) as client:
         resp = client.post("/v1/chat/completions", json=STREAM | options)
 
     assert resp.status_code == 200
@@ -68,7 +61,7 @@ def test_a_reply_in_one_piece_logs_no_speed(caplog):
     caplog.set_level(logging.INFO, logger="thoth")
     content = sse(chunk("Hello"), FINISH, USAGE, "[DONE]")
     response = httpx2.Response(200, headers=SSE, content=content)
-    with TestClient(app_with_gateway(lambda _: response)) as client:
+    with TestClient(app_with(lambda _: response)) as client:
         client.post("/v1/chat/completions", json=STREAM)
 
     assert "tokens=2" in caplog.text and "tokens_per_s=" not in caplog.text
@@ -84,7 +77,7 @@ def test_a_reply_in_one_piece_logs_no_speed(caplog):
     ],
 )
 def test_failures_before_the_first_chunk_get_a_real_status(response, status):
-    with TestClient(app_with_gateway(lambda _: response)) as client:
+    with TestClient(app_with(lambda _: response)) as client:
         resp = client.post("/v1/chat/completions", json=STREAM)
 
     assert resp.status_code == status
@@ -119,7 +112,7 @@ def test_failures_mid_stream_end_with_an_error_event(failure, message, caplog):
         yield failure
 
     with TestClient(
-        app_with_gateway(lambda _: httpx2.Response(200, headers=SSE, content=content()))
+        app_with(lambda _: httpx2.Response(200, headers=SSE, content=content()))
     ) as client:
         resp = client.post("/v1/chat/completions", json=STREAM)
 
@@ -170,7 +163,7 @@ def test_a_disconnect_stops_the_gateway_request(when):
             "query_string": b"",
             "headers": [(b"content-type", b"application/json")],
         }
-        await asyncio.wait_for(app_with_gateway(gateway)(scope, receive, send), timeout=5)
+        await asyncio.wait_for(app_with(gateway)(scope, receive, send), timeout=5)
         assert gateway_stopped.is_set()
 
     asyncio.run(run())
