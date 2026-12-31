@@ -46,7 +46,7 @@ The [diagram in the README](../README.md#architecture) shows the main components
 | **Postgres + pgvector** (one DB for vectors, metadata, full-text search, and agent checkpoints) | Fewer moving parts. LlamaIndex's `PGVectorStore` creates the table and supports hybrid search through built-in `tsvector`. Operationally boring is good. | At very large scale, a dedicated vector DB (Qdrant, Weaviate) is faster. A single team's docs are unlikely to get there. |
 | **One instance per team** | The code stays simple, and separate databases keep teams' data apart. Each team can choose its own settings and upgrade when it likes. | Every team runs and upgrades its own copy, and no bot can answer across teams. Fine for a handful of teams, less so for hundreds. |
 | **Team config in `.env`, plus a Markdown file for instructions** | One place to look, and nothing new to learn or parse. In Phase 7 both become a ConfigMap. | No runtime admin UI, and `.env` doesn't suit nested settings. Fine while there are only a few. |
-| **Observability before agents** | Debugging an agent loop without traces is guesswork. Phoenix and a baseline eval go in *before* LangGraph, so we can measure whether "agentic" actually helps. | One more container to run, and traces hold full questions and answers, so they need the same care as the docs. |
+| **Evals and tracing before agents** | Debugging an agent loop without traces is guesswork. Baseline scores (Phase 4) and Phoenix (5.0) go in *before* LangGraph, so we can measure whether "agentic" actually helps. | One more container to run, and traces hold full questions and answers, so they need the same care as the docs. |
 
 ### Model choices (initial, revisit in PR 1.2)
 
@@ -124,23 +124,24 @@ One PR, with no second instance or second set of sample docs (see decision 21).
   A test changes all four and checks that they take effect. A short guide covers the steps: copy `.env.example`, point it at your docs, `make up`, ingest. It also says that an instance is for one machine only until there's a login (6.6).
   *Learn:* what belongs in config and what should stay in code, and how far prompt steering goes vs retrieval grounding.
 
-### Phase 4: Observability and evals (baseline)
+### Phase 4: Score the answers
 
-*Outcome:* every request is traced, and there is a measurable quality baseline before we add agents.
+*Outcome:* one command shows whether a change made the answers better or worse, before we add agents.
 
-Two PRs:
+One small PR, with no new containers and no model grading the answers (see decision 23).
 
-- **4.1 Tracing with Phoenix.** One more container in Compose (see decision 22). Open a page, click a question, and see each step: the search, the chunks it found, the prompt, the reply, and how long each took. Traces come from thoth and LiteLLM over OpenTelemetry. Phoenix has to stay on `127.0.0.1` like the rest of the stack, because traces hold full questions and answers.
-  *Learn:* trace and span design for LLM apps, and what to capture vs redact.
-  *Read:* [Phoenix](https://github.com/Arize-ai/phoenix), [LiteLLM ↔ Phoenix](https://docs.litellm.ai/docs/observability/phoenix_integration), [OpenTelemetry traces](https://opentelemetry.io/docs/concepts/signals/traces/)
-- **4.2 `make eval`.** One command that asks the sample questions, scores the answers, and gives a baseline to compare later changes with. How to score is an [open question](#open-questions).
-  *Read:* [Ragas docs](https://docs.ragas.io/)
+- **4.1 `make eval`.** Asks the sample questions, some of them more than once because answers vary, and checks each answer: did it cite the right page, does it have the key fact (such as "3 minutes"), and does it say so when the docs don't cover the question? The first scores become the baseline for Phases 5 and 6. These checks can't tell that an answer is clumsy or misleading, so read a few by hand now and then.
+  *Learn:* what simple checks can and can't measure, and why one run isn't enough.
+  *Read:* [Ragas metrics](https://docs.ragas.io/), for what model-graded evals would add
 
 ### Phase 5: Make it agentic
 
 *Outcome:* the bot decides between searching, clarifying, calling team tools, and escalating to a human, and you can watch it think in the UI.
 
-- **5.1 Port to LangGraph, no behavior change.** The Phase 2–3 flow becomes an explicit graph (retrieve → generate) with a Postgres checkpointer. Evals must stay level.
+- **5.0 Tracing with Phoenix.** One more container in Compose (see decision 22). Open a page, click a question, and see each step: the search, the chunks it found, the prompt, the reply, and how long each took. Traces come from thoth and LiteLLM over OpenTelemetry. Phoenix has to stay on `127.0.0.1` like the rest of the stack, because traces hold full questions and answers.
+  *Learn:* trace and span design for LLM apps, and what to capture vs redact.
+  *Read:* [Phoenix](https://github.com/Arize-ai/phoenix), [LiteLLM ↔ Phoenix](https://docs.litellm.ai/docs/observability/phoenix_integration), [OpenTelemetry traces](https://opentelemetry.io/docs/concepts/signals/traces/)
+- **5.1 Port to LangGraph, no behavior change.** The Phase 2–3 flow becomes an explicit graph (retrieve → generate) with a Postgres checkpointer. Scores from `make eval` must stay level.
   *Read:* [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview), [Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
 - **5.2 Routing and clarification.** A router node chooses between answering directly, retrieving, or asking a clarifying question, and query rewriting runs before retrieval.
   *Learn:* conditional edges, state design, and loop limits.
@@ -196,8 +197,8 @@ Two PRs:
 | 3.1 | Team settings and a setup guide | ✅ | [#15](https://github.com/kareemshahin/thoth/pull/15) |
 | 4.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 3 is done. Phase 4 (observability and evals) is next, and hasn't been started.
-**Next up:** PR 4.1 (tracing with Phoenix).
+**Current focus:** Phase 3 is done. Phase 4 (score the answers) is next, and hasn't been started.
+**Next up:** PR 4.1 (`make eval`).
 
 ## Decision log
 
@@ -226,11 +227,12 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 19 | 2026-12-30 | The model cites sources by number in its answer, and thoth lists the cited pages underneath as plain text | A list of every page found; Open WebUI's own source display | You can see which page backs each fact, it works in every client, and page names can't be made up. A small model may still cite the wrong number. Open WebUI's display could be added on top |
 | 20 | 2026-12-30 | Give the model the 10 closest chunks, and let it decide when the docs don't cover a question | 5 chunks; a minimum score | In a test with `nomic-embed-text`, 5 chunks missed a page that one of the 12 sample questions needs. A minimum score can't work: a question with no answer in the docs scored 0.678, higher than one with an answer (0.615) |
 | 21 | 2026-12-30 | Make Phase 3 one PR: a few settings in `.env`, a Markdown file for instructions, and a guide | A YAML config file; a second sample team running next to the first | Everything else is already set in `.env`, so a second config file would mean two places to look. The second team would mostly have tested things a normal test can. The cost: Platform Engineering assumptions we've missed won't show up until a real team uses it |
-| 22 | 2026-12-30 | Phoenix for tracing, instead of Langfuse (decision 1). Phase 4 is two PRs, without prompt management | Langfuse, which needs seven containers, including ClickHouse, Redis, and file storage | Phoenix is one container and can keep its data in a single file. It's built on OpenTelemetry, so changing tools later is easier. Its Elastic License allows running it yourself, but not selling it as a hosted service. The instructions file already covers changing the prompt |
+| 22 | 2026-12-30 | Phoenix for tracing, instead of Langfuse (decision 1). No prompt management step | Langfuse, which needs seven containers, including ClickHouse, Redis, and file storage | Phoenix is one container and can keep its data in a single file. It's built on OpenTelemetry, so changing tools later is easier. Its Elastic License allows running it yourself, but not selling it as a hosted service. The instructions file already covers changing the prompt |
+| 23 | 2026-12-30 | Shrink Phase 4 to `make eval` with simple checks, and move tracing to the start of Phase 5 | Skipping Phase 4; tracing first (decision 3); Ragas, where a model grades the answers | Phases 5 and 6 need scores to show whether they help. Tracing adds little while every question follows the same steps, which `/debug/retrieve` and the logs already show. A small local model may not be a reliable grader |
 
 ## Open questions
 
-- **How to score answers in PR 4.2.** Ragas has a model grade them, but a small local model may not be a reliable grader. Simpler checks, such as whether the right page was cited, might tell us more. Decide at the start of 4.2.
+None right now.
 
 ## Session handoff notes
 
@@ -243,7 +245,7 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
-- PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and the test questions (14 since PR 2.4) with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
+- PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and the test questions (14 since PR 2.4) with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.1. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
 - PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: ` and questions get `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.

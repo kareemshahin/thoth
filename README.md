@@ -144,7 +144,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 | Vector store | Postgres + [pgvector](https://github.com/pgvector/pgvector) |
 | Chat UI | [Open WebUI](https://docs.openwebui.com/) |
 | Tracing | [Phoenix](https://github.com/Arize-ai/phoenix) |
-| Evals | [Ragas](https://docs.ragas.io/) |
+| Evals | `make eval`, our own script |
 | Runtime | Docker Compose, then local Kubernetes |
 
 ## Roadmap
@@ -153,8 +153,8 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 1. Core chat service with streaming ✅
 2. Basic RAG with citations ✅
 3. Configurable for any team ✅
-4. Observability and eval baseline
-5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)
+4. Scoring answers with one command
+5. Tracing (Phoenix) and agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)
 7. Local Kubernetes deployment
 
