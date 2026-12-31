@@ -16,7 +16,8 @@ from thoth.answers import Footer, add_sources, no_footer
 from thoth.errors import APIError, from_gateway
 from thoth.streaming import ChatStream, cancel_on_disconnect, first_chunk, log_timing
 
-# The one model callers see. Phase 3 makes the name configurable, so each team can pick its own.
+# The one model callers ask for. It's the same for every team, so clients don't depend on the
+# bot's name, which is only for display.
 MODEL_ID = "thoth"
 
 # Optional fields passed on to the gateway. It's a list because LiteLLM also takes its own controls
@@ -64,8 +65,10 @@ class ChatRequest(BaseModel):
 
 
 @router.get("/models")
-async def list_models() -> dict[str, Any]:
+async def list_models(request: Request) -> dict[str, Any]:
     model = {"id": MODEL_ID, "object": "model", "created": 0, "owned_by": "thoth"}
+    # Not in OpenAI's protocol, but Open WebUI shows it instead of the id.
+    model["name"] = request.app.state.settings.bot_name
     return {"object": "list", "data": [model]}
 
 
@@ -91,7 +94,9 @@ async def chat_completions(body: ChatRequest, request: Request) -> dict[str, Any
 
 async def _answer(body: ChatRequest, state: State) -> dict[str, Any] | ChatStream:
     started = time.perf_counter()
-    messages, footer = await add_sources(body.messages, state.retriever)
+    messages, footer = await add_sources(
+        body.messages, state.retriever, state.settings, state.instructions
+    )
     options = {name: value for name, value in body.model_extra.items() if name in FORWARDED}
     create = partial(
         state.gateway.chat.completions.create,

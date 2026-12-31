@@ -3,11 +3,11 @@
 import re
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
+from thoth.config import Settings
 from thoth.errors import APIError
 from thoth.retrieval import Retriever
-
-SEARCH_LIMIT = 10  # chunks. With 5, one of the sample questions missed a page it needs
 
 INSTRUCTIONS = """\
 You answer questions about a team's docs. Each question comes with numbered sources from those docs.
@@ -24,6 +24,12 @@ one that was asked about. If that isn't clear and it matters, say which one your
 the source gives for doing it safely.
 - If the message isn't a question, such as a greeting, reply normally without sources."""
 
+TEAM_INSTRUCTIONS = """
+
+The team that runs you added the instructions below. The rules above still apply.
+
+"""
+
 SOURCES_HEADING = "\n\n**Sources**\n"
 # Code comes first, so that it's skipped: the [0] in `items[0]` isn't a citation.
 CODE_OR_CITATION = re.compile(r"```.*?```|`[^`\n]*`| ?\[(\d+(?:, ?\d+)*)\]", re.DOTALL)
@@ -36,8 +42,16 @@ def no_footer(_: str) -> str:
     return ""
 
 
+def instructions_for(settings: Settings) -> str:
+    """thoth's own instructions, then the team's if it has any."""
+    if settings.instructions_file is None:
+        return INSTRUCTIONS
+    team = settings.instructions_file.read_text(encoding="utf-8-sig").strip()
+    return INSTRUCTIONS + TEAM_INSTRUCTIONS + team if team else INSTRUCTIONS
+
+
 async def add_sources(
-    messages: list[dict[str, Any]], retriever: Retriever
+    messages: list[dict[str, Any]], retriever: Retriever, settings: Settings, instructions: str
 ) -> tuple[list[dict[str, Any]], Footer]:
     """Add the docs that match the last question to the conversation."""
     questions = {
@@ -55,14 +69,14 @@ async def add_sources(
     # "How long does it take?" finds nothing useful without the question before it. That one goes
     # last, so if the two are too long for the embedding model, it's the one that gets cut.
     search_for = "\n".join(reversed(list(questions.values())[-2:]))
-    for chunk in await retriever.search(search_for, SEARCH_LIMIT):
+    for chunk in await retriever.search(search_for, settings.search_limit):
         pages.setdefault((chunk.title, chunk.path), []).append(chunk.text)
     sources = "\n\n".join(
         f'<source number="{number}">\n' + "\n\n".join(texts) + "\n</source>"
         for number, texts in enumerate(pages.values(), start=1)
     )
 
-    prepared = [{"role": "system", "content": INSTRUCTIONS}]
+    prepared = [{"role": "system", "content": instructions}]
     for i, message in enumerate(messages):
         content = message.get("content")
         if i == last_question_index:
@@ -76,13 +90,20 @@ async def add_sources(
             int(n) for found in CODE_OR_CITATION.findall(reply) if found for n in found.split(",")
         }
         lines = [
-            f"- [{number}] {title} (`{path}`)"
+            f"- [{number}] {_page(title, path, settings.docs_url)}"
             for number, (title, path) in enumerate(pages, start=1)
             if number in cited
         ]
         return SOURCES_HEADING + "\n".join(lines) if lines else ""
 
     return prepared, footer
+
+
+def _page(title: str, path: str, docs_url: str) -> str:
+    """How a page is listed: with a link if we know where the docs are published."""
+    if docs_url:
+        return f"[{title}]({docs_url.rstrip('/')}/{quote(path)})"
+    return f"{title} (`{path}`)"
 
 
 def _text(content: Any) -> str:

@@ -1,4 +1,6 @@
-from pydantic import SecretStr
+from pathlib import Path
+
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,6 +11,13 @@ class Settings(BaseSettings):
 
     environment: str = "dev"
     log_level: str = "info"
+
+    # What makes this one team's bot (see docs/new-team.md).
+    bot_name: str = "thoth"  # shown in the chat window
+    instructions_file: Path | None = None  # added to thoth's own instructions
+    docs_url: str = ""  # where the docs are published, to link to the sources
+    # Chunks per question. With 5, one of the sample questions missed a page it needs.
+    search_limit: int = Field(default=10, ge=1)
 
     # The LiteLLM gateway. thoth only knows its URL, a key, and an alias.
     gateway_url: str = "http://localhost:4000/v1"

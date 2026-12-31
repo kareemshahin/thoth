@@ -7,6 +7,7 @@ import pytest
 from fakes import FakeEmbeddings, FakeSearch, app_with
 from fastapi.testclient import TestClient
 
+from thoth.answers import INSTRUCTIONS
 from thoth.config import Settings
 from thoth.ingest import ingest
 from thoth.main import create_app
@@ -115,6 +116,31 @@ def test_a_follow_up_is_searched_with_the_question_before_it_and_without_old_cit
     assert first["content"] == "Can I roll back?"
     assert answer["content"] == "Yes, run `get items[1]`."
     assert second["content"].endswith("Question: And in staging?")
+
+
+def test_a_team_can_make_the_bot_its_own_with_settings(monkeypatch, tmp_path):
+    file = tmp_path / "instructions.md"
+    file.write_text("Suggest asking in #platform-help.\n")
+    monkeypatch.setenv("THOTH_BOT_NAME", "Platform Helper")
+    monkeypatch.setenv("THOTH_INSTRUCTIONS_FILE", str(file))
+    monkeypatch.setenv("THOTH_DOCS_URL", "https://docs.example.com/")
+    monkeypatch.setenv("THOTH_SEARCH_LIMIT", "2")
+    model = FakeChatModel("Roll back [1].")
+    page = Chunk(0.9, "how to/roll back.md", "Rolling back", "Run `acmectl rollback`.")
+    with TestClient(app_with(model, FakeSearch(page, JENKINS, ROLLBACKS[0]))) as client:
+        [listed] = client.get("/v1/models").json()["data"]
+        reply = ask(client, "How do I roll back?")
+
+    assert (listed["id"], listed["name"]) == ("thoth", "Platform Helper")
+    assert reply.endswith("- [1] [Rolling back](https://docs.example.com/how%20to/roll%20back.md)")
+    system, question = model.requests[0]["messages"]
+    assert system["content"].startswith(INSTRUCTIONS)  # the team's come on top, not instead
+    assert system["content"].endswith("Suggest asking in #platform-help.")
+    assert question["content"].count("<source ") == 2
+
+    file.unlink()
+    with pytest.raises(FileNotFoundError):  # at startup, not on the first question
+        app_with(model)
 
 
 @pytest.mark.parametrize("stream", [False, True])

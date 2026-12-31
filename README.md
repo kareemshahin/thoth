@@ -49,6 +49,8 @@ Solid blue boxes are built. Dashed boxes and arrows are planned. Ollama runs dir
 
 ## Quickstart
 
+**Setting up a bot for your own team?** Follow [Set up thoth for your team](docs/new-team.md). The steps below are for trying thoth with the sample docs, or working on it.
+
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, optionally, Docker.
 
 ```bash
@@ -150,7 +152,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 0. Plan ✅
 1. Core chat service with streaming ✅
 2. Basic RAG with citations ✅
-3. Configurable for any team
+3. Configurable for any team ✅
 4. Observability and eval baseline
 5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)
