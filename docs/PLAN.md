@@ -191,12 +191,12 @@ One PR, with no second instance or second set of sample docs (see decision 21).
 | 2.3 | Ingestion pipeline | ✅ | [#11](https://github.com/kareemshahin/thoth/pull/11) |
 | 2.5 | Retrieval debug endpoint (built before 2.4) | ✅ | [#12](https://github.com/kareemshahin/thoth/pull/12) |
 | 2.4 | Grounded answers with citations | ✅ | [#13](https://github.com/kareemshahin/thoth/pull/13) |
-| – | Sequence diagrams, and a shorter Phase 3 | 🟡 | (this PR) |
-| 3.1 | Team settings and a setup guide | ⬜ | |
+| – | Sequence diagrams, and a shorter Phase 3 | ✅ | [#14](https://github.com/kareemshahin/thoth/pull/14) |
+| 3.1 | Team settings and a setup guide | 🟡 | (this PR) |
 | 4.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 2 is done. Phase 3 (make it configurable) is one PR.
-**Next up:** PR 3.1 (team settings and a setup guide).
+**Current focus:** Phase 3 is done after PR 3.1. Phase 4 (observability and evals) is next.
+**Next up:** PR 4.1 (Langfuse).
 
 ## Decision log
 
@@ -245,7 +245,8 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: ` and questions get `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.
-- First results with `qwen3:8b` on the 14 sample questions, judged by hand: 12 right, 1 incomplete ("permission denied"), 1 wrong (below). Answers vary between runs, so treat this as a rough starting point for Phase 4. The model also copies relative links from the docs, which don't work in the chat window. A setting for where a team's docs are published (PR 3.1) could fix those and make the sources clickable.
+- First results with `qwen3:8b` on the 14 sample questions, judged by hand: 12 right, 1 incomplete ("permission denied"), 1 wrong (below). Answers vary between runs, so treat this as a rough starting point for Phase 4. The model also copies relative links from the docs, which don't work in the chat window. `THOTH_DOCS_URL` (PR 3.1) makes the sources clickable, but doesn't change links inside an answer.
 - Known failure, kept on purpose: with `qwen3:8b`, "Who approves a production deploy?" is answered from the deprecated Jenkins page. Stronger wording in the prompt didn't help. Hiding deprecated pages in code was tried and dropped, because it also hid current pages and set rules for how teams write. Keeping docs current is the team's job. Use the question to compare models and search changes in Phase 4.
+- PR 3.1 adds four settings for a team's bot, described in [new-team.md](new-team.md). The model callers ask for is always `thoth`; the bot's name is only for display. The instructions file is read once, at startup, so a wrong path stops thoth from starting.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.
 - Commit messages and PR descriptions carry no session or thread links.

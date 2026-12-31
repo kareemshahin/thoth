@@ -35,6 +35,17 @@ services:
       THOTH_EMBED_DOCUMENT_PREFIX:
       THOTH_EMBED_QUERY_PREFIX:
       THOTH_LOG_LEVEL:
+      THOTH_BOT_NAME:
+      THOTH_DOCS_URL:
+      THOTH_SEARCH_LIMIT:
+      THOTH_INSTRUCTIONS_FILE: /etc/thoth/instructions.md # mounted below
+    volumes:
+      - type: bind
+        source: ${THOTH_INSTRUCTIONS_FILE:-/dev/null} # empty unless the team has one
+        target: /etc/thoth/instructions.md
+        read_only: true
+        bind:
+          create_host_path: false # a wrong path is an error, not a new empty folder
     depends_on:
       litellm:
         condition: service_healthy

@@ -59,7 +59,7 @@ sequenceDiagram
     ollama-->>gateway: Vector
     gateway-->>thoth: Vector
     thoth->>db: Which chunks are closest?
-    db-->>thoth: 10 chunks
+    db-->>thoth: The 10 closest, or your own limit
     thoth->>thoth: Number their pages, add them and the instructions
     Note over webui,ollama: Write the answer
     thoth->>gateway: Prepared conversation

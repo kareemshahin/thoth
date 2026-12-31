@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from openai import AsyncOpenAI
 
 from thoth import chat, debug
+from thoth.answers import instructions_for
 from thoth.config import Settings
 from thoth.errors import add_error_handlers
 from thoth.retrieval import Retriever
@@ -43,6 +44,7 @@ def create_app(
     app.state.settings = settings
     app.state.gateway = gateway
     app.state.retriever = retriever
+    app.state.instructions = instructions_for(settings)  # now, so a wrong path stops startup
     add_error_handlers(app)
     app.include_router(chat.router)
     app.include_router(debug.router)
