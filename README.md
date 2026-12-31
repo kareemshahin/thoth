@@ -45,6 +45,8 @@ flowchart LR
 
 Solid blue boxes are built. Dashed boxes and arrows are planned. Ollama runs directly on the host, outside Docker, so it can use the GPU. Ingestion is a command you run when the docs change.
 
+[How thoth works, step by step](docs/flows.md) has sequence diagrams for loading docs and asking a question.
+
 ## Quickstart
 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and, optionally, Docker.
@@ -148,7 +150,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 0. Plan ✅
 1. Core chat service with streaming ✅
 2. Basic RAG with citations ✅
-3. Configurable for any team, proven with a second one
+3. Configurable for any team
 4. Observability and eval baseline
 5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)
