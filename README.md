@@ -22,7 +22,7 @@ flowchart LR
         gateway("<b>LiteLLM</b><br/>model gateway")
         db[("<b>Team docs</b><br/>Postgres + pgvector")]
         agent("<b>Agent and tools</b><br/>LangGraph + MCP")
-        traces("<b>Langfuse</b><br/>tracing")
+        traces("<b>Phoenix</b><br/>tracing")
     end
 
     ollama("<b>Ollama</b><br/>local models")
@@ -143,8 +143,8 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 | Agent orchestration | [LangGraph](https://docs.langchain.com/oss/python/langgraph/overview), with tools over [MCP](https://modelcontextprotocol.io/) |
 | Vector store | Postgres + [pgvector](https://github.com/pgvector/pgvector) |
 | Chat UI | [Open WebUI](https://docs.openwebui.com/) |
-| Tracing | [Langfuse](https://langfuse.com/) |
-| Evals | [Ragas](https://docs.ragas.io/) |
+| Tracing | [Phoenix](https://github.com/Arize-ai/phoenix) |
+| Evals | `make eval`, our own script |
 | Runtime | Docker Compose, then local Kubernetes |
 
 ## Roadmap
@@ -153,8 +153,8 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 1. Core chat service with streaming ✅
 2. Basic RAG with citations ✅
 3. Configurable for any team ✅
-4. Observability and eval baseline
-5. Agentic workflows (LangGraph, MCP tools, human-in-the-loop)
+4. Scoring answers with one command
+5. Tracing (Phoenix) and agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)
 7. Local Kubernetes deployment
 

@@ -32,7 +32,7 @@ The [diagram in the README](../README.md#architecture) shows the main components
 - **Inside thoth:** settings and an optional instructions file set the name, tone, and search for a team (Phase 3). A LangGraph agent calls the team's MCP tool servers, and LlamaIndex handles retrieval from Postgres.
 - **Several teams:** each has its own thoth and database. They can share LiteLLM, Ollama, and even one Open WebUI, where each instance shows up as its own model.
 - **Protocol:** clients talk to thoth, and thoth talks to LiteLLM, over the OpenAI protocol. Replies stream over SSE.
-- **Cross-cutting:** Langfuse (traces, prompt versions, scores), fed by both thoth and LiteLLM, and Ragas (offline evals).
+- **Cross-cutting:** Phoenix (traces), fed by both thoth and LiteLLM, and offline evals.
 - **Runtime:** Docker Compose, then local Kubernetes (kind/k3d + Helm) in Phase 7.
 
 ### Key design choices (and why)
@@ -40,13 +40,13 @@ The [diagram in the README](../README.md#architecture) shows the main components
 | Choice | Why | Tradeoff to keep an eye on |
 |---|---|---|
 | **thoth speaks the OpenAI Chat Completions protocol** | Open WebUI, Slack bridges, eval tools, and SDKs all speak it, so the UI is free. Each instance shows up as a "model" with its own name, so one chat window can offer several teams' bots. | We bend agent output (steps, citations, tool calls) into a protocol designed for plain chat. Phase 5 deals with this directly. |
-| **LiteLLM Proxy as a separate gateway**, not just the Python library | It's the industry pattern: one place for model aliases, retries and fallbacks, rate limits, virtual keys, cost tracking, and Langfuse callbacks. thoth only knows model *aliases* (`chat-default`, `embed-default`). | One more hop and one more container. We could embed `litellm` as a library instead. We'll compare the two in PR 1.2. |
+| **LiteLLM Proxy as a separate gateway**, not just the Python library | It's the industry pattern: one place for model aliases, retries and fallbacks, rate limits, virtual keys, cost tracking, and tracing callbacks. thoth only knows model *aliases* (`chat-default`, `embed-default`). | One more hop and one more container. We could embed `litellm` as a library instead. We'll compare the two in PR 1.2. |
 | **Ollama for all models** | Local, free, private. It has an OpenAI-compatible API and serves embedding models too. | Small local models are weaker at tool calling and at acting as eval judges. Model choice is tracked in the decision log. |
 | **LlamaIndex for ingestion and retrieval; LangGraph for orchestration** | Each is the strongest at its own job. LlamaIndex has the best loaders, chunkers, and retrievers. LangGraph gives explicit, checkpointed state machines. Retrieval becomes a *tool* the graph calls. | The two overlap (both have agents and both have RAG). We draw a hard line and explain it rather than mixing them. |
 | **Postgres + pgvector** (one DB for vectors, metadata, full-text search, and agent checkpoints) | Fewer moving parts. LlamaIndex's `PGVectorStore` creates the table and supports hybrid search through built-in `tsvector`. Operationally boring is good. | At very large scale, a dedicated vector DB (Qdrant, Weaviate) is faster. A single team's docs are unlikely to get there. |
 | **One instance per team** | The code stays simple, and separate databases keep teams' data apart. Each team can choose its own settings and upgrade when it likes. | Every team runs and upgrades its own copy, and no bot can answer across teams. Fine for a handful of teams, less so for hundreds. |
 | **Team config in `.env`, plus a Markdown file for instructions** | One place to look, and nothing new to learn or parse. In Phase 7 both become a ConfigMap. | No runtime admin UI, and `.env` doesn't suit nested settings. Fine while there are only a few. |
-| **Observability before agents** | Debugging an agent loop without traces is guesswork. Langfuse and a baseline eval go in *before* LangGraph, so we can measure whether "agentic" actually helps. | Langfuse v3 self-hosted is heavy (Postgres, ClickHouse, Redis, S3/MinIO), so it runs as an optional Compose profile. |
+| **Evals and tracing before agents** | Debugging an agent loop without traces is guesswork. Baseline scores (Phase 4) and Phoenix (5.0) go in *before* LangGraph, so we can measure whether "agentic" actually helps. | One more container to run, and traces hold full questions and answers, so they need the same care as the docs. |
 
 ### Model choices (initial, revisit in PR 1.2)
 
@@ -124,22 +124,24 @@ One PR, with no second instance or second set of sample docs (see decision 21).
   A test changes all four and checks that they take effect. A short guide covers the steps: copy `.env.example`, point it at your docs, `make up`, ingest. It also says that an instance is for one machine only until there's a login (6.6).
   *Learn:* what belongs in config and what should stay in code, and how far prompt steering goes vs retrieval grounding.
 
-### Phase 4: Observability and evals (baseline)
+### Phase 4: Score the answers
 
-*Outcome:* every request is traced, and there is a measurable quality baseline before we add agents.
+*Outcome:* one command shows whether a change made the answers better or worse, before we add agents.
 
-- **4.1 Langfuse.** Self-hosted as a Compose profile. Traces come from LiteLLM callbacks and LlamaIndex instrumentation, tagged with instance, session, and user.
-  *Learn:* trace and span design for LLM apps, and what to capture vs redact.
-  *Read:* [Langfuse docs](https://langfuse.com/docs), [Self-hosting](https://langfuse.com/self-hosting), [LiteLLM ↔ Langfuse](https://docs.litellm.ai/docs/observability/langfuse_integration)
-- **4.2 Golden datasets and Ragas.** A small question/answer/context set for the sample team, kept in its folder, and `make eval` running Ragas metrics (faithfulness, answer relevancy, context precision and recall) with results pushed to Langfuse. Also covers the limits of a small local judge model.
-  *Read:* [Ragas docs](https://docs.ragas.io/)
-- **4.3 Prompt management (optional).** Move the prompt into Langfuse prompt management vs keeping it in a file, and compare the two.
+One small PR, with no new containers and no model grading the answers (see decision 23).
+
+- **4.1 `make eval`.** Asks the sample questions, some of them more than once because answers vary, and checks each answer: did it cite the right page, does it have the key fact (such as "3 minutes"), and does it say so when the docs don't cover the question? The first scores become the baseline for Phases 5 and 6. These checks can't tell that an answer is clumsy or misleading, so read a few by hand now and then.
+  *Learn:* what simple checks can and can't measure, and why one run isn't enough.
+  *Read:* [Ragas metrics](https://docs.ragas.io/), for what model-graded evals would add
 
 ### Phase 5: Make it agentic
 
 *Outcome:* the bot decides between searching, clarifying, calling team tools, and escalating to a human, and you can watch it think in the UI.
 
-- **5.1 Port to LangGraph, no behavior change.** The Phase 2–3 flow becomes an explicit graph (retrieve → generate) with a Postgres checkpointer. Evals must stay level.
+- **5.0 Tracing with Phoenix.** One more container in Compose (see decision 22). Open a page, click a question, and see each step: the search, the chunks it found, the prompt, the reply, and how long each took. Traces come from thoth and LiteLLM over OpenTelemetry. Phoenix has to stay on `127.0.0.1` like the rest of the stack, because traces hold full questions and answers.
+  *Learn:* trace and span design for LLM apps, and what to capture vs redact.
+  *Read:* [Phoenix](https://github.com/Arize-ai/phoenix), [LiteLLM ↔ Phoenix](https://docs.litellm.ai/docs/observability/phoenix_integration), [OpenTelemetry traces](https://opentelemetry.io/docs/concepts/signals/traces/)
+- **5.1 Port to LangGraph, no behavior change.** The Phase 2–3 flow becomes an explicit graph (retrieve → generate) with a Postgres checkpointer. Scores from `make eval` must stay level.
   *Read:* [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview), [Persistence](https://docs.langchain.com/oss/python/langgraph/persistence)
 - **5.2 Routing and clarification.** A router node chooses between answering directly, retrieving, or asking a clarifying question, and query rewriting runs before retrieval.
   *Learn:* conditional edges, state design, and loop limits.
@@ -156,7 +158,7 @@ One PR, with no second instance or second set of sample docs (see decision 21).
 - **6.1 Hybrid search.** Postgres full-text (`tsvector`) plus vector search, fused with Reciprocal Rank Fusion. Measured against the Phase 4 baseline.
 - **6.2 Reranking.** A local cross-encoder reranker over the top-N results, with a latency vs quality comparison.
 - **6.3 Guardrails.** Input and output checks, PII redaction, and defenses against prompt injection *from retrieved documents* (an underrated RAG risk).
-- **6.4 Feedback loop.** Open WebUI thumbs up/down flows into Langfuse scores and becomes candidate golden-set entries.
+- **6.4 Feedback loop.** Open WebUI thumbs up/down flows into Phoenix and becomes candidate golden-set entries.
 - **6.5 Slack adapter (optional).** A second front end, which shows the value of the OpenAI-compatible core.
 - **6.6 Login.** Needed before an instance is shared beyond one machine: thoth, `/debug/retrieve`, and Open WebUI are all open to anyone who can reach them.
 - **To consider: LlamaIndex's `IngestionPipeline`.** Worth another look if we want its ready-made steps, such as a model writing a summary or keywords for each chunk, or if ingestion gets slow enough to need its cache or parallel workers. Use it only for splitting and embedding, and keep our own change tracking and saving (see decision 18).
@@ -169,7 +171,7 @@ One PR, with no second instance or second set of sample docs (see decision 21).
   *Read:* [kind](https://kind.sigs.k8s.io/), [k3d](https://k3d.io/)
 - **7.2 Helm chart for thoth.** Deployment, Service, a ConfigMap for the team's settings, Secrets, and probes. Each team is one install of the chart.
   *Read:* [Helm docs](https://helm.sh/docs/)
-- **7.3 Dependencies.** Postgres via CloudNativePG, plus the upstream Helm charts for LiteLLM, Open WebUI, and Langfuse.
+- **7.3 Dependencies.** Postgres via CloudNativePG, plus the upstream Helm charts for LiteLLM, Open WebUI, and Phoenix.
   *Read:* [CloudNativePG](https://cloudnative-pg.io/documentation/current/)
 - **7.4 Ingress, streaming, and ingestion jobs.** Ingress config that doesn't break SSE, and ingestion as a Kubernetes `Job` or `CronJob`.
 - **7.5 GitOps (optional).** Argo CD syncing the cluster from this repo.
@@ -192,11 +194,11 @@ One PR, with no second instance or second set of sample docs (see decision 21).
 | 2.5 | Retrieval debug endpoint (built before 2.4) | ✅ | [#12](https://github.com/kareemshahin/thoth/pull/12) |
 | 2.4 | Grounded answers with citations | ✅ | [#13](https://github.com/kareemshahin/thoth/pull/13) |
 | – | Sequence diagrams, and a shorter Phase 3 | ✅ | [#14](https://github.com/kareemshahin/thoth/pull/14) |
-| 3.1 | Team settings and a setup guide | 🟡 | (this PR) |
+| 3.1 | Team settings and a setup guide | ✅ | [#15](https://github.com/kareemshahin/thoth/pull/15) |
 | 4.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 3 is done after PR 3.1. Phase 4 (observability and evals) is next.
-**Next up:** PR 4.1 (Langfuse).
+**Current focus:** Phase 3 is done. Phase 4 (score the answers) is next, and hasn't been started.
+**Next up:** PR 4.1 (`make eval`).
 
 ## Decision log
 
@@ -225,6 +227,8 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 19 | 2026-12-30 | The model cites sources by number in its answer, and thoth lists the cited pages underneath as plain text | A list of every page found; Open WebUI's own source display | You can see which page backs each fact, it works in every client, and page names can't be made up. A small model may still cite the wrong number. Open WebUI's display could be added on top |
 | 20 | 2026-12-30 | Give the model the 10 closest chunks, and let it decide when the docs don't cover a question | 5 chunks; a minimum score | In a test with `nomic-embed-text`, 5 chunks missed a page that one of the 12 sample questions needs. A minimum score can't work: a question with no answer in the docs scored 0.678, higher than one with an answer (0.615) |
 | 21 | 2026-12-30 | Make Phase 3 one PR: a few settings in `.env`, a Markdown file for instructions, and a guide | A YAML config file; a second sample team running next to the first | Everything else is already set in `.env`, so a second config file would mean two places to look. The second team would mostly have tested things a normal test can. The cost: Platform Engineering assumptions we've missed won't show up until a real team uses it |
+| 22 | 2026-12-30 | Phoenix for tracing, instead of Langfuse (decision 1). No prompt management step | Langfuse, which needs seven containers, including ClickHouse, Redis, and file storage | Phoenix is one container and can keep its data in a single file. It's built on OpenTelemetry, so changing tools later is easier. Its Elastic License allows running it yourself, but not selling it as a hosted service. The instructions file already covers changing the prompt |
+| 23 | 2026-12-30 | Shrink Phase 4 to `make eval` with simple checks, and move tracing to the start of Phase 5 | Skipping Phase 4; tracing first (decision 3); Ragas, where a model grades the answers | Phases 5 and 6 need scores to show whether they help. Tracing adds little while every question follows the same steps, which `/debug/retrieve` and the logs already show. A small local model may not be a reliable grader |
 
 ## Open questions
 
@@ -241,7 +245,7 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 1.4 adds streaming (`src/thoth/streaming.py`). Hanging up cancels the model through every hop, before or after the first chunk. Before the first chunk, that depends on `cancel_on_disconnect` in `litellm/config.yaml`; CI can't check it, so re-test hang-ups by hand when upgrading LiteLLM. Errors before the first chunk get a real status; later ones arrive as an event with no `[DONE]`. `THOTH_GATEWAY_TIMEOUT` limits silence, not total time.
 - PR 1.5 adds Open WebUI on `localhost:3000`, talking only to thoth. Login can only be turned off on a fresh install, so turning it on and off again later means deleting the `open-webui` volume, and the chats in it. When upgrading the image, check that the settings in `compose.yaml` still work, especially `builtin_tools`.
 - PR 2.1 adds Postgres 18 with pgvector 1.0 to `compose.yaml`. Nothing uses it yet. `PGVectorStore` 0.10.0 was checked against it: search, hybrid search, deletes, and an HNSW index all work. Advice written for older pgvector versions may not apply: 1.0 changed the IVFFlat `probes` default from 1 to `sqrt(lists)`.
-- PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and the test questions (14 since PR 2.4) with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.2. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
+- PR 2.2 adds 21 made-up pages in `examples/platform-engineering/docs/`. Its README lists the deliberate traps and the test questions (14 since PR 2.4) with the pages that answer them. Use those to check PRs 2.3 to 2.5, and as the start of the golden dataset in PR 4.1. Dates and "deprecated" notes are plain text at the top of a page, so ingestion has to carry them into every chunk.
 - PR 2.3 adds `thoth ingest` (`src/thoth/ingest.py`). Its database tests skip themselves when Postgres isn't running, and CI has no Postgres, so run `make up` and then `make test` before pushing. `nomic-embed-text` expects a prefix on every text: documents get `search_document: ` and questions get `search_query: `. Known limits, left until they matter: two runs at once can save duplicates (fix before scheduling ingestion in PR 7.4), sections over 1,024 tokens can be cut inside a table or code block, hidden folders are loaded, symlinked ones are skipped, and unusual code fences (```` ```like this``` ```` or `~~~`) can confuse the splitter. The chunk table has no text search column yet; adding one in Phase 6 means running `--rebuild`.
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.
