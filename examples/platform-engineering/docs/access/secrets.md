@@ -1,6 +1,6 @@
 # Secrets
 
-_Last updated: 2026-06-30 · Owner: Platform Engineering_
+_Last updated: 2027-01-01 · Owner: Platform Engineering_
 
 Passwords, API keys, and certificates live in Vault. Never put them in git, in a ticket, or in Slack.
 
@@ -19,7 +19,7 @@ Then list it in your service's `secrets.yaml`. It's copied into Kubernetes every
 Pods only read secrets when they start. After the copy has happened, restart your service so it picks up the new value:
 
 ```bash
-kubectl rollout restart deployment/checkout -n ordering
+kubectl argo rollouts restart checkout -n ordering
 ```
 
 ## Rotation

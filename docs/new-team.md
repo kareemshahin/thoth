@@ -52,4 +52,6 @@ Open [http://localhost:3000](http://localhost:3000) and ask something your docs 
 
 To see whether a change helped, write down some questions your team really asks, with the facts a right answer needs. Use the [sample questions](../examples/platform-engineering/questions.toml) as a template, and run `make eval QUESTIONS=path/to/questions.toml`.
 
+Keep the text before a page's first `##` heading short. thoth repeats it in every chunk of that page, so a long one makes all of them harder to find.
+
 thoth treats every page as true, so delete or update old ones. If an answer looks wrong, [check the search](../README.md#checking-search) first.

@@ -119,7 +119,7 @@ make eval QUESTIONS=path/to/questions.toml   # your own
 
 It asks each question three times, because answers vary, and prints a score for each:
 
-- **found:** whether search returned every page the answer needs. If not, the problem is the search or the docs, not the model.
+- **found:** whether search returned every page the answer needs. If not, the problem is the search or the docs, not the model. It can't tell whether it was the right part of the page. To see what the model got, [check the search](#checking-search).
 - **cited:** how many answers cited one of those pages.
 - **facts:** how many answers had all the key facts, and nothing known to be wrong.
 

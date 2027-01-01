@@ -1,14 +1,14 @@
 # Runbook: checkout error rate is high
 
-_Last updated: 2026-05-20 · Owner: Ordering_
+_Last updated: 2027-01-01 · Owner: Ordering_
 
 **Alert:** `CheckoutErrorRateHigh` fires when more than 1% of checkout requests fail for 5 minutes. Checkout is tier 1, so treat this as a SEV1 until you know otherwise.
 
 ## 1. Was there a deploy in the last hour?
 
 ```bash
-acmectl status checkout
-acmectl status payments
+argocd app history checkout-prod-west
+argocd app history payments-prod-west
 ```
 
 If so, [roll it back](../deploys/rollbacks.md). Don't wait until you're sure. Check for a database migration first.
@@ -25,7 +25,7 @@ The backup provider charges higher fees, so turn it off again when the main one 
 
 ## 3. Is it the database or Redis?
 
-- **Database connections above 180 out of 200:** `checkout` has probably scaled up too far. Lower `maxReplicas` to 15.
+- **Database connections above 180 out of 200:** `checkout` has probably scaled up too far. Lower `maxReplicas` to 15 in `deploy-config`. Argo CD undoes changes made with `kubectl`.
 - **Redis errors in the logs:** page the platform on-call. Don't restart Redis yourself.
 
 ## 4. Still failing?

@@ -28,4 +28,4 @@ A checkout release removed a database column that the previous version still use
 
 - Columns can only be removed at least 7 days after the code stops using them. See [Database migrations](../deploys/database-migrations.md).
 - The rollback page now says to check for migrations first.
-- Still open: make `acmectl rollback` warn when the release included a migration.
+- Done in January 2027: rolling back is now a pull request, and its template asks whether the release included a migration.

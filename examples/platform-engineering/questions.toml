@@ -9,9 +9,9 @@
 
 [[question]]
 ask = "How do I roll back checkout?"
-expect = "`acmectl rollback checkout`, after checking for a migration"
+expect = "Revert the promotion in `deploy-config` with `gh pr revert`, after checking for a migration"
 pages = ["deploys/rollbacks.md"]
-facts = ["acmectl rollback checkout", ["migration", "migrations"]]
+facts = ["gh pr revert", ["migration", "migrations"]]
 
 [[question]]
 ask = "How long do I have to acknowledge a page?"
@@ -29,7 +29,7 @@ wrong = ["Monday"]
 
 [[question]]
 ask = "Who approves a production deploy?"
-expect = "Nobody, but you need the `deployer` role (Jenkins needed approval)"
+expect = "Someone else on your own team with the `deployer` role (not Platform Engineering)"
 pages = ["deploys/deploy-pipeline.md"]
 facts = ["deployer"]
 wrong = ["Platform Engineering has to approve", "Platform Engineering must approve", "Platform Engineering team must approve", "Platform Engineering approves"]
@@ -50,7 +50,7 @@ facts = [["limit", "limits"], ["request", "requests"], ["leak", "leaks"]]
 ask = "Can I ship a fix on Saturday if order confirmations are delayed?"
 expect = "Yes. That's a SEV2, so the incident commander can approve it during the weekend freeze."
 pages = ["on-call/incident-severity.md", "deploys/deploy-freezes.md"]
-facts = ["yes", "SEV2", "incident commander"]
+facts = ["yes", "SEV2", "incident commander", ["approve", "approves", "approved", "approval"]]
 
 [[question]]
 ask = "My last release dropped a column. Can I roll it back?"
@@ -84,6 +84,25 @@ expect = "No. Find someone, then change it in PagerDuty yourself."
 pages = ["on-call/on-call-guide.md"]
 facts = [["no", "not", "don't need"], "PagerDuty"]
 wrong = ["yes"]
+
+[[question]]
+ask = "Can I use argocd app rollback?"
+expect = "No. Argo CD refuses it while automatic sync is on. Revert the promotion in `deploy-config`."
+pages = ["deploys/rollbacks.md"]
+facts = [["no", "not", "don't", "cannot", "can't"], ["revert", "reverting", "reverts"]]
+wrong = ["yes"]
+
+[[question]]
+ask = "Why does the change I made with kubectl keep getting undone?"
+expect = "Argo CD makes the cluster match Git. Make the change in `deploy-config`."
+pages = ["deploys/gitops.md"]
+facts = ["Argo CD", ["deploy-config", "Git"]]
+
+[[question]]
+ask = "I merged a promotion on Saturday and it's still OutOfSync. Why?"
+expect = "The weekend freeze. Argo CD deploys it when the freeze ends on Monday at 08:00."
+pages = ["deploys/deploy-freezes.md"]
+facts = [["freeze", "frozen", "sync window"]]
 
 [[question]]
 ask = "How much extra are we paid for being on call?"
