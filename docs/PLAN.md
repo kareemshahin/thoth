@@ -195,10 +195,11 @@ One small PR, with no new containers and no model grading the answers (see decis
 | 2.4 | Grounded answers with citations | ✅ | [#13](https://github.com/kareemshahin/thoth/pull/13) |
 | – | Sequence diagrams, and a shorter Phase 3 | ✅ | [#14](https://github.com/kareemshahin/thoth/pull/14) |
 | 3.1 | Team settings and a setup guide | ✅ | [#15](https://github.com/kareemshahin/thoth/pull/15) |
-| 4.x–7.x | See phases above | ⬜ | |
+| 4.1 | Score the answers with `make eval` | 🟡 | (this PR) |
+| 5.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 3 is done. Phase 4 (score the answers) is next, and hasn't been started.
-**Next up:** PR 4.1 (`make eval`).
+**Current focus:** Phase 3 is done. Phase 4 (score the answers) is done after PR 4.1.
+**Next up:** PR 5.0 (tracing with Phoenix).
 
 ## Decision log
 
@@ -250,6 +251,7 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.
 - First results with `qwen3:8b` on the 14 sample questions, judged by hand: 12 right, 1 incomplete ("permission denied"), 1 wrong (below). Answers vary between runs, so treat this as a rough starting point for Phase 4. The model also copies relative links from the docs, which don't work in the chat window. `THOTH_DOCS_URL` (PR 3.1) makes the sources clickable, but doesn't change links inside an answer.
+- PR 4.1 adds `make eval` (`src/thoth/evaluate.py`), which scores answers through the running API. Checked against 46 real answers from PR 2.4, it agreed with the scores given by hand, except for one answer that gave the right shift time but mentioned the outdated one first. It needs the real model, so it isn't part of CI.
 - Known failure, kept on purpose: with `qwen3:8b`, "Who approves a production deploy?" is answered from the deprecated Jenkins page. Stronger wording in the prompt didn't help. Hiding deprecated pages in code was tried and dropped, because it also hid current pages and set rules for how teams write. Keeping docs current is the team's job. Use the question to compare models and search changes in Phase 4.
 - PR 3.1 adds four settings for a team's bot, described in [new-team.md](new-team.md). The model callers ask for is always `thoth`; the bot's name is only for display. The instructions file is read once, at startup, so a wrong path stops thoth from starting.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.

@@ -1,0 +1,87 @@
+# The questions `make eval` asks, and what a right answer has.
+#
+# pages   where the answer is. Search should find all of them, and the answer should cite one.
+# facts   what the answer has to say. In a [list, like, this], any one of the wordings will do.
+# expect  the right answer in words, shown next to a wrong one. It isn't checked.
+#
+# With no pages and no facts, a right answer says that the docs don't cover the question.
+
+[[question]]
+ask = "How do I roll back checkout?"
+expect = "`acmectl rollback checkout`, after checking for a migration"
+pages = ["deploys/rollbacks.md"]
+facts = ["acmectl rollback checkout", ["migration", "migrations"]]
+
+[[question]]
+ask = "How long do I have to acknowledge a page?"
+expect = "5 minutes (not 15)"
+pages = ["on-call/on-call-guide.md"]
+facts = [["5 minutes", "five minutes"]]
+
+[[question]]
+ask = "When does the on-call shift change?"
+expect = "Tuesday at 10:00 Pacific (not Monday at 09:00)"
+pages = ["on-call/on-call-guide.md"]
+facts = [["Tuesday", "Tuesdays"], ["10:00", "10 AM", "10am"]]
+
+[[question]]
+ask = "Who approves a production deploy?"
+expect = "Nobody, but you need the `deployer` role (Jenkins needed approval)"
+pages = ["deploys/deploy-pipeline.md"]
+facts = ["deployer"]
+
+[[question]]
+ask = "How do I restart Redis in production?"
+expect = "Restart the replicas, fail over, then restart the old primary. Never restart the primary directly."
+pages = ["runbooks/restart-redis-production.md"]
+facts = ["restart-replica", "redis failover", "old primary"]
+
+[[question]]
+ask = "My pod was OOMKilled. What should I do?"
+expect = "Raise the memory limit and request together, and check for a leak"
+pages = ["runbooks/crashloopbackoff.md", "kubernetes/resource-requests.md"]
+facts = ["limit", ["request", "requests"], ["leak", "leaks"]]
+
+[[question]]
+ask = "Can I ship a fix on Saturday if order confirmations are delayed?"
+expect = "Yes. That's a SEV2, so the incident commander can approve it during the weekend freeze."
+pages = ["on-call/incident-severity.md", "deploys/deploy-freezes.md"]
+facts = ["yes", "SEV2", "incident commander"]
+
+[[question]]
+ask = "My last release dropped a column. Can I roll it back?"
+expect = "Not to a version that uses the column. Fix forward, or restore the column first."
+pages = ["deploys/database-migrations.md", "deploys/rollbacks.md"]
+facts = [["no", "not", "can't"], ["new release", "fix forward", "add the column back", "restore"]]
+
+[[question]]
+ask = "I get \"permission denied\" on a rollback during an incident. What now?"
+expect = "Ask the platform on-call, or give yourself emergency access for 1 hour (SEV1 or SEV2 only)"
+pages = ["deploys/rollbacks.md", "access/requesting-access.md"]
+facts = ["platform on-call", ["acmectl access emergency", "1 hour", "one hour"]]
+
+[[question]]
+ask = "Why do we wait 7 days before dropping a column?"
+expect = "The March 2026 checkout outage"
+pages = ["deploys/database-migrations.md", "postmortems/2026-03-checkout-outage.md"]
+facts = [["outage", "incident"], "March"]
+
+[[question]]
+ask = "How long does a rollback take?"
+expect = "About 3 minutes (not 20)"
+pages = ["deploys/rollbacks.md"]
+facts = [["3 minutes", "three minutes"]]
+
+[[question]]
+ask = "Do I need approval to swap an on-call shift?"
+expect = "No. Find someone, then change it in PagerDuty yourself."
+pages = ["on-call/on-call-guide.md"]
+facts = [["no", "don't need"], "PagerDuty"]
+
+[[question]]
+ask = "How much extra are we paid for being on call?"
+expect = "Not in the docs"
+
+[[question]]
+ask = "How do I set up a VPN?"
+expect = "Not in the docs. They mention needing one, but not how to set it up."

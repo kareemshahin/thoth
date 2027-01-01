@@ -40,6 +40,38 @@ class FakeEmbeddings:
         return httpx2.Response(200, json={"object": "list", "model": "m", "data": data})
 
 
+class FakeChatModel:
+    """A gateway whose model always gives the same reply, streamed or not."""
+
+    def __init__(self, reply: str):
+        self.reply, self.requests = reply, []
+
+    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        self.requests.append(body)
+        base = {"id": "c1", "created": 1, "model": "chat-default"}
+        if not body.get("stream"):
+            message = {"role": "assistant", "content": self.reply}
+            choice = {"index": 0, "message": message, "finish_reason": "stop"}
+            return httpx2.Response(
+                200, json=base | {"object": "chat.completion", "choices": [choice]}
+            )
+        # One character at a time, so that every citation is split over several chunks.
+        deltas = [({"content": letter}, None) for letter in self.reply] + [({}, "stop")]
+        events = [
+            base
+            | {
+                "object": "chat.completion.chunk",
+                "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+            }
+            for delta, finish in deltas
+        ]
+        content = "".join(f"data: {json.dumps(event)}\n\n" for event in events) + "data: [DONE]\n\n"
+        return httpx2.Response(
+            200, headers={"Content-Type": "text/event-stream"}, content=content.encode()
+        )
+
+
 class FakeSearch:
     """Finds the same chunks for every question, and records the questions."""
 
