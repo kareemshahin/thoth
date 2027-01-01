@@ -50,7 +50,7 @@ facts = [["limit", "limits"], ["request", "requests"], ["leak", "leaks"]]
 ask = "Can I ship a fix on Saturday if order confirmations are delayed?"
 expect = "Yes. That's a SEV2, so the incident commander can approve it during the weekend freeze."
 pages = ["on-call/incident-severity.md", "deploys/deploy-freezes.md"]
-facts = ["yes", "SEV2", "incident commander"]
+facts = ["yes", "SEV2", "incident commander", ["approve", "approves", "approved", "approval"]]
 
 [[question]]
 ask = "My last release dropped a column. Can I roll it back?"
