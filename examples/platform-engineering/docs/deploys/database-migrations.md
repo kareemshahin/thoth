@@ -1,8 +1,8 @@
 # Database migrations
 
-_Last updated: 2026-04-02 · Owner: Platform Engineering_
+_Last updated: 2027-01-01 · Owner: Platform Engineering_
 
-Migrations run as a job before the new version starts. During a deploy, old and new code run side by side for up to an hour, so **every migration must work with both**.
+Argo CD runs migrations as a job before the new version starts (a `PreSync` hook). If the job fails, the deploy stops and the old version keeps running. During the canary, old and new code run side by side, so **every migration must work with both**.
 
 ## Expand, then contract
 
@@ -17,7 +17,7 @@ Wait **at least 7 days** between steps 3 and 4. That way, any release you might 
 
 ## Rolling back
 
-`acmectl rollback` never undoes a migration. What that means depends on the step:
+Reverting a promotion never undoes a migration. What that means depends on the step:
 
 | The release you want to undo... | Safe to roll back? |
 |---|---|

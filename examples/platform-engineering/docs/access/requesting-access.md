@@ -1,6 +1,6 @@
 # Requesting access
 
-_Last updated: 2026-09-03 · Owner: Platform Engineering_
+_Last updated: 2027-01-01 · Owner: Platform Engineering_
 
 Access to clusters and tools goes through the **Access Portal**, at `access.acme.example`.
 
@@ -10,7 +10,7 @@ Access to clusters and tools goes through the **Access Portal**, at `access.acme
 |---|---|---|
 | `viewer` | Read logs, dashboards, and pod status everywhere | Every engineer, from day one |
 | `developer` | Change anything in your team's staging namespace | Every engineer, from day one |
-| `deployer` | Promote and roll back your team's services in production | On request |
+| `deployer` | Approve, promote, and roll back your team's services in production | On request |
 | `platform-admin` | Change anything, in any cluster | Platform Engineering only |
 
 ## Asking for a role

@@ -1,6 +1,6 @@
 # Example team: Platform Engineering
 
-Sample docs for thoth's first test case. Acme, its services, and its `acmectl` tool are made up. Only `docs/` is meant to be ingested. This page is for people.
+Sample docs for thoth's first test case. Acme, its services, and its `acmectl` tool are made up. The Argo CD, Argo Rollouts, and GitHub commands are real. Only `docs/` is meant to be ingested. This page is for people.
 
 ## Tricky on purpose
 
@@ -17,4 +17,4 @@ Real docs are messy, so these are too:
 
 ## Questions to try
 
-[questions.toml](questions.toml) has 14 questions, with the pages and facts a right answer needs. `make eval` asks them all and scores the answers.
+[questions.toml](questions.toml) has 17 questions, with the pages and facts a right answer needs. `make eval` asks them all and scores the answers.
