@@ -2,7 +2,7 @@
 
 _Last updated: 2027-01-01 · Owner: Platform Engineering_
 
-Argo CD runs migrations as a job before the new version starts (a `PreSync` hook). If the job fails, the deploy stops and the old version keeps running. During the canary, old and new code run side by side, so **every migration must work with both**.
+Migrations run as a job before the new version starts. During a deploy, old and new code run side by side for up to 20 minutes, so **every migration must work with both**.
 
 ## Expand, then contract
 
@@ -26,6 +26,10 @@ Reverting a promotion never undoes a migration. What that means depends on the s
 | Removed or renamed something (contract) | **No**, not to a version that still uses it. |
 
 If a contract migration has already run and you have to go back past it, don't roll back. Either fix the problem in a new release, or first add the column back and restore its data from the nightly backup. Page the platform on-call for help with a restore.
+
+## If a migration fails
+
+Argo CD runs the job as a `PreSync` hook. If it fails, the deploy stops and the old version keeps running. Read the error in `argocd app get`, then fix the migration in a new release.
 
 ## Large tables
 

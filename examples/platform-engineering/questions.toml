@@ -29,7 +29,7 @@ wrong = ["Monday"]
 
 [[question]]
 ask = "Who approves a production deploy?"
-expect = "Someone else on your own team with the `deployer` role (not Platform Engineering, as with Jenkins)"
+expect = "Someone else on your own team with the `deployer` role (not Platform Engineering)"
 pages = ["deploys/deploy-pipeline.md"]
 facts = ["deployer"]
 wrong = ["Platform Engineering has to approve", "Platform Engineering must approve", "Platform Engineering team must approve", "Platform Engineering approves"]

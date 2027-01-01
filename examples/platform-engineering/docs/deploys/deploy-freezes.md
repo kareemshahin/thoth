@@ -4,8 +4,6 @@ _Last updated: 2027-01-01 · Owner: Platform Engineering_
 
 A freeze means no promotions to production. Staging deploys carry on as usual. All times are Pacific.
 
-Argo CD enforces it with a sync window. If you merge a promotion during a freeze, the app stays `OutOfSync`, and Argo CD deploys it when the freeze ends.
-
 ## Weekly freeze
 
 From **Friday 15:00 to Monday 08:00**. Restaurants are busiest at the weekend, and fewer of us are around to fix things.
@@ -25,17 +23,15 @@ From **Friday 15:00 to Monday 08:00**. Restaurants are busiest at the weekend, a
 
 Anything else waits, including fixes for SEV3 incidents.
 
-## Deploying during a freeze
-
-Once you have approval, put the incident or ticket number in the promotion pull request and merge it. Then start the sync yourself, because the window only blocks automatic ones:
+Once you have approval, put the incident or ticket number in the promotion pull request, merge it, and start the sync yourself:
 
 ```bash
 argocd app sync checkout-prod-west checkout-prod-east
 ```
 
-## The sync window
+## How Argo CD enforces a freeze
 
-Platform Engineering keeps the windows in `deploy-config`. This is the weekly one:
+A sync window blocks automatic syncs, but allows manual ones. If you merge a promotion during a freeze, the app stays `OutOfSync`, and Argo CD deploys it when the freeze ends. Platform Engineering keeps the windows in `deploy-config`. This is the weekly one:
 
 ```yaml
 syncWindows:

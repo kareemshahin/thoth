@@ -2,7 +2,7 @@
 
 _Last updated: 2027-01-01 · Owner: Platform Engineering_
 
-If a release is hurting customers, roll back first and find the cause later. You roll back by reverting the promotion in `deploy-config`. Argo CD does the rest.
+If a release is hurting customers, roll back first and find the cause later. You do that by reverting the promotion in `deploy-config`.
 
 ## Before you roll back
 
