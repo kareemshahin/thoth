@@ -121,9 +121,9 @@ It asks each question three times, because answers vary, and prints a score for 
 
 - **found:** whether search returned every page the answer needs. If not, the problem is the search or the docs, not the model.
 - **cited:** how many answers cited one of those pages.
-- **facts:** how many answers had all the key facts.
+- **facts:** how many answers had all the key facts, and nothing known to be wrong.
 
-Then it prints every answer that failed, and why. The checks only look for the right facts, so they miss an answer that is clumsy, or that adds something the docs don't say. Read a few yourself now and then. [The sample questions](examples/platform-engineering/questions.toml) explain the format.
+Then it prints every answer that failed, and why. The checks only look for certain words, so they miss an answer that is clumsy, or that adds something the docs don't say. They can also fail a good answer that puts things differently. Read a few yourself now and then. [The sample questions](examples/platform-engineering/questions.toml) explain the format.
 
 ### Chat
 

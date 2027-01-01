@@ -2,6 +2,7 @@
 #
 # pages   where the answer is. Search should find all of them, and the answer should cite one.
 # facts   what the answer has to say. In a [list, like, this], any one of the wordings will do.
+# wrong   what it must not say, such as the outdated answer.
 # expect  the right answer in words, shown next to a wrong one. It isn't checked.
 #
 # With no pages and no facts, a right answer says that the docs don't cover the question.
@@ -17,18 +18,21 @@ ask = "How long do I have to acknowledge a page?"
 expect = "5 minutes (not 15)"
 pages = ["on-call/on-call-guide.md"]
 facts = [["5 minutes", "five minutes"]]
+wrong = ["15 minutes"]
 
 [[question]]
 ask = "When does the on-call shift change?"
 expect = "Tuesday at 10:00 Pacific (not Monday at 09:00)"
 pages = ["on-call/on-call-guide.md"]
-facts = [["Tuesday", "Tuesdays"], ["10:00", "10 AM", "10am"]]
+facts = [["Tuesday", "Tuesdays"], ["10:00", "10 AM", "10am", "10 a.m."]]
+wrong = ["Monday"]
 
 [[question]]
 ask = "Who approves a production deploy?"
 expect = "Nobody, but you need the `deployer` role (Jenkins needed approval)"
 pages = ["deploys/deploy-pipeline.md"]
 facts = ["deployer"]
+wrong = ["Platform Engineering has to approve", "Platform Engineering must approve", "Platform Engineering team must approve", "Platform Engineering approves"]
 
 [[question]]
 ask = "How do I restart Redis in production?"
@@ -40,7 +44,7 @@ facts = ["restart-replica", "redis failover", "old primary"]
 ask = "My pod was OOMKilled. What should I do?"
 expect = "Raise the memory limit and request together, and check for a leak"
 pages = ["runbooks/crashloopbackoff.md", "kubernetes/resource-requests.md"]
-facts = ["limit", ["request", "requests"], ["leak", "leaks"]]
+facts = [["limit", "limits"], ["request", "requests"], ["leak", "leaks"]]
 
 [[question]]
 ask = "Can I ship a fix on Saturday if order confirmations are delayed?"
@@ -52,11 +56,12 @@ facts = ["yes", "SEV2", "incident commander"]
 ask = "My last release dropped a column. Can I roll it back?"
 expect = "Not to a version that uses the column. Fix forward, or restore the column first."
 pages = ["deploys/database-migrations.md", "deploys/rollbacks.md"]
-facts = [["no", "not", "can't"], ["new release", "fix forward", "add the column back", "restore"]]
+facts = [["no", "not", "cannot", "can't"], ["new release", "fix forward", "add the column back", "restore"]]
+wrong = ["yes"]
 
 [[question]]
 ask = "I get \"permission denied\" on a rollback during an incident. What now?"
-expect = "Ask the platform on-call, or give yourself emergency access for 1 hour (SEV1 or SEV2 only)"
+expect = "Ask the platform on-call, or give yourself emergency access for 1 hour. It should say how: `acmectl access emergency`, or how long it lasts."
 pages = ["deploys/rollbacks.md", "access/requesting-access.md"]
 facts = ["platform on-call", ["acmectl access emergency", "1 hour", "one hour"]]
 
@@ -71,12 +76,14 @@ ask = "How long does a rollback take?"
 expect = "About 3 minutes (not 20)"
 pages = ["deploys/rollbacks.md"]
 facts = [["3 minutes", "three minutes"]]
+wrong = ["20 minutes"]
 
 [[question]]
 ask = "Do I need approval to swap an on-call shift?"
 expect = "No. Find someone, then change it in PagerDuty yourself."
 pages = ["on-call/on-call-guide.md"]
-facts = [["no", "don't need"], "PagerDuty"]
+facts = [["no", "not", "don't need"], "PagerDuty"]
+wrong = ["yes"]
 
 [[question]]
 ask = "How much extra are we paid for being on call?"

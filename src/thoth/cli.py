@@ -56,9 +56,8 @@ def _ingest(args: argparse.Namespace) -> None:
 
 
 def _eval(args: argparse.Namespace) -> None:
-    settings = Settings()
     try:
-        questions = load(args.questions)
+        settings, questions = Settings(), load(args.questions)
         with httpx2.Client(base_url=args.url, timeout=settings.gateway_timeout) as client:
             evaluate(questions, client, limit=settings.search_limit, runs=args.runs)
     except httpx2.TimeoutException:
