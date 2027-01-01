@@ -108,6 +108,23 @@ curl -G localhost:8000/debug/retrieve -d limit=3 --data-urlencode "q=How do I ro
 
 You can also open [localhost:8000/debug/retrieve?q=roll back a release](http://localhost:8000/debug/retrieve?q=roll%20back%20a%20release) in a browser. A score closer to 1 is a better match. When an answer is wrong, look here first: if the right chunk isn't listed, the problem is the search or the docs, not the model.
 
+### Scoring the answers
+
+With the stack up and the docs loaded, see whether a change made the answers better or worse:
+
+```bash
+make eval                                    # the sample questions
+make eval QUESTIONS=path/to/questions.toml   # your own
+```
+
+It asks each question three times, because answers vary, and prints a score for each:
+
+- **found:** whether search returned every page the answer needs. If not, the problem is the search or the docs, not the model.
+- **cited:** how many answers cited one of those pages.
+- **facts:** how many answers had all the key facts, and nothing known to be wrong.
+
+Then it prints every answer that failed, and why. The checks only look for certain words, so they miss an answer that is clumsy, or that adds something the docs don't say. They can also fail a good answer that puts things differently. Read a few yourself now and then. [The sample questions](examples/platform-engineering/questions.toml) explain the format.
+
 ### Chat
 
 With the stack up and the [docs loaded](#loading-docs), open [http://localhost:3000](http://localhost:3000). There's no login, and the `thoth` model is already selected. Chats are kept in a Docker volume, so they survive `make down`. Open WebUI's settings live in [compose.yaml](compose.yaml): changes made in its settings screens are lost on restart.
@@ -153,7 +170,7 @@ Standard options such as `temperature`, `tools`, and `reasoning_effort` are pass
 1. Core chat service with streaming ✅
 2. Basic RAG with citations ✅
 3. Configurable for any team ✅
-4. Scoring answers with one command
+4. Scoring answers with one command ✅
 5. Tracing (Phoenix) and agentic workflows (LangGraph, MCP tools, human-in-the-loop)
 6. Retrieval quality and hardening (hybrid search, reranking, guardrails)
 7. Local Kubernetes deployment

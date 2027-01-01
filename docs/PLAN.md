@@ -130,7 +130,7 @@ One PR, with no second instance or second set of sample docs (see decision 21).
 
 One small PR, with no new containers and no model grading the answers (see decision 23).
 
-- **4.1 `make eval`.** Asks the sample questions, some of them more than once because answers vary, and checks each answer: did it cite the right page, does it have the key fact (such as "3 minutes"), and does it say so when the docs don't cover the question? The first scores become the baseline for Phases 5 and 6. These checks can't tell that an answer is clumsy or misleading, so read a few by hand now and then.
+- **4.1 `make eval`.** Asks the sample questions, three times each because answers vary, and checks each answer: did it cite the right page, does it have the key fact (such as "3 minutes"), and does it say so when the docs don't cover the question? The first scores become the baseline for Phases 5 and 6. These checks can't tell that an answer is clumsy or misleading, so read a few by hand now and then.
   *Learn:* what simple checks can and can't measure, and why one run isn't enough.
   *Read:* [Ragas metrics](https://docs.ragas.io/), for what model-graded evals would add
 
@@ -195,10 +195,11 @@ One small PR, with no new containers and no model grading the answers (see decis
 | 2.4 | Grounded answers with citations | ✅ | [#13](https://github.com/kareemshahin/thoth/pull/13) |
 | – | Sequence diagrams, and a shorter Phase 3 | ✅ | [#14](https://github.com/kareemshahin/thoth/pull/14) |
 | 3.1 | Team settings and a setup guide | ✅ | [#15](https://github.com/kareemshahin/thoth/pull/15) |
-| 4.x–7.x | See phases above | ⬜ | |
+| 4.1 | Score the answers with `make eval` | 🟡 | (this PR) |
+| 5.x–7.x | See phases above | ⬜ | |
 
-**Current focus:** Phase 3 is done. Phase 4 (score the answers) is next, and hasn't been started.
-**Next up:** PR 4.1 (`make eval`).
+**Current focus:** Phase 3 is done. Phase 4 (score the answers) is done after PR 4.1.
+**Next up:** PR 5.0 (tracing with Phoenix).
 
 ## Decision log
 
@@ -229,6 +230,7 @@ Short entries, newest last. Record what we chose, what we didn't, and why.
 | 21 | 2026-12-30 | Make Phase 3 one PR: a few settings in `.env`, a Markdown file for instructions, and a guide | A YAML config file; a second sample team running next to the first | Everything else is already set in `.env`, so a second config file would mean two places to look. The second team would mostly have tested things a normal test can. The cost: Platform Engineering assumptions we've missed won't show up until a real team uses it |
 | 22 | 2026-12-30 | Phoenix for tracing, instead of Langfuse (decision 1). No prompt management step | Langfuse, which needs seven containers, including ClickHouse, Redis, and file storage | Phoenix is one container and can keep its data in a single file. It's built on OpenTelemetry, so changing tools later is easier. Its Elastic License allows running it yourself, but not selling it as a hosted service. The instructions file already covers changing the prompt |
 | 23 | 2026-12-30 | Shrink Phase 4 to `make eval` with simple checks, and move tracing to the start of Phase 5 | Skipping Phase 4; tracing first (decision 3); Ragas, where a model grades the answers | Phases 5 and 6 need scores to show whether they help. Tracing adds little while every question follows the same steps, which `/debug/retrieve` and the logs already show. A small local model may not be a reliable grader |
+| 24 | 2027-01-01 | Keep `src/thoth` flat. Start the agent as one `agent.py`, and make an `agent/` folder once it needs a third file | Folders by area now, such as `search/` for `ingest`, `retrieval`, and `store` | It's 12 small files with no tangled imports, and moving them later is cheap. The agent is the only part likely to gain several files |
 
 ## Open questions
 
@@ -250,6 +252,11 @@ Notes for whoever (human or Claude) picks this up next. Keep them short and curr
 - PR 2.5 came before 2.4, so search could be checked before a model writes answers from it. It adds `Retriever` (`src/thoth/retrieval.py`), which PR 2.4 should use too, and `/debug/retrieve`. The endpoint has no login, like the rest of thoth, so it needs one or should be turned off before thoth is opened beyond one machine.
 - PR 2.4 answers from the docs (`src/thoth/answers.py`). Each request searches with the last two user messages, so follow-ups like "how long does it take?" work. Query rewriting in PR 5.2 is the fuller fix. `num_ctx` in `litellm/config.yaml` has to fit 10 chunks plus the conversation; Ollama cuts longer prompts without an error. Known gap: "permission denied on a rollback" doesn't find `access/requesting-access` even in the top 20, though the rollback page links to it. Try it again with hybrid search in PR 6.1.
 - First results with `qwen3:8b` on the 14 sample questions, judged by hand: 12 right, 1 incomplete ("permission denied"), 1 wrong (below). Answers vary between runs, so treat this as a rough starting point for Phase 4. The model also copies relative links from the docs, which don't work in the chat window. `THOTH_DOCS_URL` (PR 3.1) makes the sources clickable, but doesn't change links inside an answer.
+- PR 4.1 adds `make eval` (`src/thoth/evaluate.py`), which scores answers through the running API. Checked against 46 real answers from PR 2.4, it agrees with every score given by hand. It needs the real model, so it isn't part of CI.
+- **Baseline from `make eval` (2027-01-01, `qwen3:8b`, 10 chunks, 3 runs): 36 of 42 answers right.** Compare later changes with this, and expect it to move by an answer or two between runs. It was run with a one-line team instructions file: "If the docs don't cover a question, suggest asking in #platform-help." What failed:
+  - "Who approves a production deploy?" 0/3. Search finds the right page, but the model uses the deprecated one.
+  - "Permission denied" on a rollback, 0/3. Search doesn't find `access/requesting-access.md`, so the answer doesn't say how to get emergency access. Hybrid search (6.1) may fix it.
+  - An earlier run got 35. "Why do we wait 7 days?" was 2/3 then, because one answer left out the outage behind the rule.
 - Known failure, kept on purpose: with `qwen3:8b`, "Who approves a production deploy?" is answered from the deprecated Jenkins page. Stronger wording in the prompt didn't help. Hiding deprecated pages in code was tried and dropped, because it also hid current pages and set rules for how teams write. Keeping docs current is the team's job. Use the question to compare models and search changes in Phase 4.
 - PR 3.1 adds four settings for a team's bot, described in [new-team.md](new-team.md). The model callers ask for is always `thoth`; the bot's name is only for display. The instructions file is read once, at startup, so a wrong path stops thoth from starting.
 - The plan changed after PR 1.5: from one service for many teams to one instance per team (decision 14). Older decisions still mention team profiles and one model per team.

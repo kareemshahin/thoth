@@ -50,4 +50,6 @@ Open [http://localhost:3000](http://localhost:3000) and ask something your docs 
 | `.env` | `make up` |
 | The instructions file | `make down && make up`, because `make up` alone doesn't notice changes inside it |
 
+To see whether a change helped, write down some questions your team really asks, with the facts a right answer needs. Use the [sample questions](../examples/platform-engineering/questions.toml) as a template, and run `make eval QUESTIONS=path/to/questions.toml`.
+
 thoth treats every page as true, so delete or update old ones. If an answer looks wrong, [check the search](../README.md#checking-search) first.

@@ -4,10 +4,11 @@ IMAGE ?= thoth:dev
 CHAT_MODEL ?= qwen3:8b
 EMBED_MODEL ?= nomic-embed-text
 DOCS ?= examples/platform-engineering/docs
+QUESTIONS ?= examples/platform-engineering/questions.toml
 GATEWAY ?= http://localhost:4000
 LITELLM_MASTER_KEY ?= sk-thoth-dev
 
-.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check psql ingest
+.PHONY: help install run lint fmt test docker-build docker-run models up down logs gateway-check psql ingest eval
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  %-14s %s\n", $$1, $$2}'
@@ -63,3 +64,6 @@ psql: ## Open a SQL prompt on the database
 
 ingest: ## Load the docs in DOCS into the database (needs the stack up)
 	uv run thoth ingest $(DOCS)
+
+eval: ## Ask the QUESTIONS and score the answers (needs the stack up and the docs loaded)
+	uv run thoth eval $(QUESTIONS)
